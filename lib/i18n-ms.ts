@@ -789,6 +789,8 @@ export const MS: Record<string, string> = {
   "Event": "Acara",
   "Show": "Tunjuk",
   "Like": "Suka",
+  "Only photos can be posted. Skipped {n} other file(s).": "Hanya foto boleh disiarkan. {n} fail lain dilangkau.",
+  "“{file}” is a HEIC photo this browser can’t open. On iPhone, share it from Photos, or set Camera → Formats → Most Compatible.": "“{file}” ialah foto HEIC yang tidak dapat dibuka oleh pelayar ini. Pada iPhone, kongsi dari Foto, atau tetapkan Kamera → Format → Paling Serasi.",
   "Unlike": "Batal suka",
   "Add a comment…": "Tambah komen…",
   "View 1 comment": "Lihat 1 komen",

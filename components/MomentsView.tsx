@@ -10,7 +10,7 @@ import { plural, useT } from '@/lib/i18n';
 import { useMoments } from '@/lib/useMoments';
 import { useMomentSocial } from '@/lib/useMomentSocial';
 import { supabase } from '@/lib/supabaseClient';
-import { shrinkPhoto } from '@/lib/image';
+import { looksLikePhoto, shrinkPhoto } from '@/lib/image';
 import * as api from '@/lib/supabaseService';
 import { Button, Card, Chip, ConfirmDialog, EmptyState, Field, FilterPill, IconButton, Input, Modal, cx } from './ui';
 import { formatDate, todayKey } from './Cards';
@@ -439,7 +439,9 @@ function MomentComposer({
   const add = (files: FileList | null) => {
     if (!files) return;
     const room = MAX_PHOTOS - picked.length;
-    const list = Array.from(files).filter((f) => f.type.startsWith('image/') || /\.(heic|heif)$/i.test(f.name));
+    const all = Array.from(files);
+    const list = all.filter(looksLikePhoto);
+    if (list.length < all.length) notify(t('Only photos can be posted. Skipped {n} other file(s).', { n: all.length - list.length }), 'info');
     if (list.length > room) notify(t('Up to {n} photos per post.', { n: MAX_PHOTOS }), 'info');
     setPicked((prev) => [
       ...prev,
@@ -487,8 +489,12 @@ function MomentComposer({
         let shrunk;
         try {
           shrunk = await shrinkPhoto(picked[i].file);
-        } catch {
-          throw new Error(t('“{file}” can’t be read on this phone. Try a JPEG or PNG.', { file: picked[i].file.name }));
+        } catch (e) {
+          throw new Error(
+            (e as Error).message === 'heic'
+              ? t('“{file}” is a HEIC photo this browser can’t open. On iPhone, share it from Photos, or set Camera → Formats → Most Compatible.', { file: picked[i].file.name })
+              : t('“{file}” can’t be read on this phone. Try a JPEG or PNG.', { file: picked[i].file.name })
+          );
         }
         if (i === 0) aspect = Math.min(1.91, Math.max(0.8, shrunk.width / shrunk.height));
         uploaded.push(await api.uploadMomentPhoto(shrunk.blob));
@@ -539,7 +545,7 @@ function MomentComposer({
         <input
           ref={inputRef}
           type="file"
-          accept="image/*"
+          accept="image/*,.jpg,.jpeg,.jfif,.png,.webp,.heic,.heif"
           multiple
           className="hidden"
           onChange={(e) => {

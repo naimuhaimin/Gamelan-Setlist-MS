@@ -2,7 +2,7 @@
 
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { AlertTriangle, CheckCircle2, Info, Minus, Plus, StickyNote, ThumbsDown, ThumbsUp, X } from 'lucide-react';
+import { AlertTriangle, Check, CheckCircle2, ChevronDown, Info, Minus, Plus, StickyNote, ThumbsDown, ThumbsUp, X } from 'lucide-react';
 import { useStage } from '@/lib/stageContext';
 import { tr, useT } from '@/lib/i18n';
 
@@ -182,6 +182,138 @@ export const Chip = ({
     {children}
   </button>
 );
+
+export interface FilterOption {
+  value: string;
+  label: string;
+  count?: number;
+}
+
+/**
+ * A quiet filter pill: "Rhythm ▾" opens a list (bottom sheet on phones, dropdown on wider screens).
+ * When a value is chosen the pill turns brass and reads "Rhythm: Inang ✕"; ✕ clears it.
+ */
+export const FilterPill = ({
+  label,
+  value,
+  options,
+  onChange,
+  className,
+}: {
+  label: string;
+  value: string | null;
+  options: FilterOption[];
+  onChange: (v: string | null) => void;
+  className?: string;
+}) => {
+  const { t } = useT();
+  const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+  const btn = useRef<HTMLButtonElement>(null);
+  const chosen = value != null ? options.find((o) => o.value === value) : undefined;
+  const on = value != null;
+
+  const show = () => {
+    const r = btn.current?.getBoundingClientRect();
+    const wide = typeof window !== 'undefined' && window.innerWidth >= 640;
+    setPos(wide && r ? { top: r.bottom + 6, left: Math.min(r.left, window.innerWidth - 272) } : null);
+    setOpen(true);
+  };
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    const onScroll = () => pos && setOpen(false);
+    document.addEventListener('keydown', onKey);
+    window.addEventListener('resize', onScroll);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      window.removeEventListener('resize', onScroll);
+    };
+  }, [open, pos]);
+
+  const pick = (v: string | null) => {
+    onChange(v);
+    setOpen(false);
+  };
+
+  return (
+    <div
+      className={cx(
+        'inline-flex items-center h-9 rounded-full border text-sm font-medium transition-colors ease-fluid min-w-0 max-w-full',
+        on ? 'bg-brass-soft border-brass/60 text-brass' : 'bg-raised/60 border-line text-ink hover:border-line-strong',
+        className
+      )}
+    >
+      <button
+        ref={btn}
+        type="button"
+        onClick={show}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        className={cx('h-full inline-flex items-center gap-1 min-w-0 [touch-action:manipulation]', on ? 'pl-3.5 pr-1.5' : 'px-3.5')}
+      >
+        <span className="truncate">{chosen ? `${label}: ${chosen.label}` : label}</span>
+        {!on && <ChevronDown className="w-4 h-4 shrink-0 text-muted" />}
+      </button>
+      {on && (
+        <button
+          type="button"
+          onClick={() => onChange(null)}
+          aria-label={t('Clear {label} filter', { label })}
+          className="h-full pr-2.5 pl-0.5 grid place-items-center shrink-0 hover:text-ink"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      )}
+      {open && (
+        <BodyPortal>
+          <div data-no-swipe className="fixed inset-0 z-50">
+            <div className={cx('absolute inset-0', pos ? '' : 'bg-black/45 backdrop-blur-sm animate-fade-in')} onClick={() => setOpen(false)} />
+            <div
+              role="listbox"
+              aria-label={label}
+              style={pos ? { top: pos.top, left: pos.left } : undefined}
+              className={cx(
+                'absolute glass-panel border border-line/60 p-1.5 overflow-y-auto overscroll-contain',
+                pos
+                  ? 'w-64 max-h-80 rounded-2xl animate-fade-in'
+                  : 'inset-x-0 bottom-0 max-h-[70vh] rounded-t-[2rem] px-3 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] animate-sheet-up'
+              )}
+            >
+              {!pos && (
+                <>
+                  <div className="mx-auto mt-1 mb-2 h-1 w-10 rounded-full bg-line-strong" />
+                  <p className="px-3 pb-2 font-display text-lg font-bold">{label}</p>
+                </>
+              )}
+              {[{ value: null as string | null, label: t('All'), count: undefined as number | undefined }, ...options].map((o) => {
+                const sel = o.value === value;
+                return (
+                  <button
+                    key={o.value ?? '__all'}
+                    type="button"
+                    role="option"
+                    aria-selected={sel}
+                    onClick={() => pick(o.value)}
+                    className={cx(
+                      'w-full flex items-center gap-3 rounded-xl px-3 text-left transition-colors',
+                      pos ? 'h-10 text-sm' : 'h-12 text-base',
+                      sel ? 'text-brass font-semibold' : 'text-ink hover:bg-raised'
+                    )}
+                  >
+                    <span className="flex-1 min-w-0 truncate">{o.label}</span>
+                    {o.count != null && <span className="text-xs text-muted tabular">{o.count}</span>}
+                    <Check className={cx('w-4 h-4 shrink-0', sel ? 'opacity-100' : 'opacity-0')} />
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </BodyPortal>
+      )}
+    </div>
+  );
+};
 
 /** Thumbs up / down for one setlist position. Tap the same thumb again to remove your vote. */
 export const VoteButtons = ({

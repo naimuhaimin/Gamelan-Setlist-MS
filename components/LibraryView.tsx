@@ -5,7 +5,7 @@ import { ListMusic, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
 import { useStage } from '@/lib/stageContext';
 import { plural, useT } from '@/lib/i18n';
 import type { Song } from '@/types';
-import { Badge, Button, Card, Chip, ConfirmDialog, EmptyState, Field, IconButton, Input, Modal, Rhythms, SongNote, Stepper, UnitSwitch, VoteCounts, cx } from './ui';
+import { Badge, Button, Card, Chip, ConfirmDialog, EmptyState, Field, FilterPill, IconButton, Input, Modal, Rhythms, SongNote, Stepper, UnitSwitch, VoteCounts, cx } from './ui';
 import { formatIntro, introUnitWord } from '@/lib/format';
 import type { IntroUnit } from '@/types';
 
@@ -73,34 +73,28 @@ export function LibraryView() {
           <Search className="w-4 h-4 text-faint absolute left-3 top-1/2 -translate-y-1/2" />
           <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('Search songs or rhythms')} className="pl-9" />
         </div>
-        {instrumentChips.length > 0 && (
-          <FilterRow label={t('Intro')}>
-            <Chip selected={!filter} onClick={() => setFilter(null)} className="shrink-0">
-              {t('All')}
-            </Chip>
-            {instrumentChips.map((c) => (
-              <Chip key={c.name} selected={filter === c.name} onClick={() => setFilter(filter === c.name ? null : c.name)} className="shrink-0">
-                {c.name} <span className="ml-1 opacity-60 tabular">{c.count}</span>
-              </Chip>
-            ))}
-          </FilterRow>
-        )}
-        {rhythmChips.length > 0 && (
-          <FilterRow label={t('Rhythm')}>
-            <Chip selected={!rhythm} onClick={() => setRhythm(null)} className="shrink-0">
-              {t('All')}
-            </Chip>
-            {rhythmChips.map((c) => (
-              <Chip
-                key={c.name}
-                selected={rhythm?.toLowerCase() === c.name.toLowerCase()}
-                onClick={() => setRhythm(rhythm?.toLowerCase() === c.name.toLowerCase() ? null : c.name)}
-                className="shrink-0"
-              >
-                {c.name} <span className="ml-1 opacity-60 tabular">{c.count}</span>
-              </Chip>
-            ))}
-          </FilterRow>
+        {(instrumentChips.length > 0 || rhythmChips.length > 0) && (
+          <div className="flex flex-wrap items-center gap-2">
+            {instrumentChips.length > 0 && (
+              <FilterPill
+                label={t('Intro')}
+                value={filter}
+                onChange={setFilter}
+                options={instrumentChips.map((c) => ({ value: c.name, label: c.name, count: c.count }))}
+              />
+            )}
+            {rhythmChips.length > 0 && (
+              <FilterPill
+                label={t('Rhythm')}
+                value={rhythmChips.find((c) => c.name.toLowerCase() === rhythm?.toLowerCase())?.name ?? (rhythm || null)}
+                onChange={setRhythm}
+                options={rhythmChips.map((c) => ({ value: c.name, label: c.name, count: c.count }))}
+              />
+            )}
+            {(filter || rhythm || q.trim()) && (
+              <span className="text-sm text-muted tabular ml-1">{plural(filtered.length, '{n} song', '{n} songs')}</span>
+            )}
+          </div>
         )}
       </div>
 
@@ -401,12 +395,3 @@ function SongFormModal({ song, onClose }: { song: Song | 'new' | null; onClose: 
   );
 }
 
-/** One labelled row of filter chips; scrolls sideways on phones. */
-function FilterRow({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="flex items-center gap-2 -mx-4 px-4 sm:mx-0 sm:px-0">
-      <span className="w-14 shrink-0 text-xs font-semibold uppercase tracking-wider text-muted">{label}</span>
-      <div className="flex gap-2 overflow-x-auto scrollbar-thin pb-1 min-w-0 sm:flex-wrap">{children}</div>
-    </div>
-  );
-}

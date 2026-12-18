@@ -359,7 +359,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         <main className="flex-1">{children}</main>
 
-        <footer className="text-center text-[11px] text-faint pt-4 pb-24 md:pb-4">Anjung Live · {t('by Naim M.')}</footer>
+        <footer className="text-center text-[11px] text-faint pt-4 pb-28 md:pb-4">Anjung Live · {t('by Naim M.')}</footer>
 
         <BottomNav />
       </div>

@@ -502,7 +502,7 @@ export function StageView({ inactive = false }: { inactive?: boolean } = {}) {
       )}
       {!inactive && role === 'controller' && !canControl && controlBlockedReason && (
         <BodyPortal>
-        <div className="fixed inset-x-0 z-30 border-t border-line/60 glass-bar pb-3 bottom-[calc(4.1rem+env(safe-area-inset-bottom))] md:bottom-0 md:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <div className="fixed z-30 left-3 right-3 mx-auto max-w-3xl rounded-[1.75rem] border border-line/60 glass-panel pb-3 bottom-[var(--above-nav)] md:bottom-[var(--nav-gap)]">
           <div className="max-w-7xl mx-auto px-4 pt-3 flex items-center gap-3 text-sm text-muted">
             <Lock className="w-4 h-4 shrink-0" />
             <span className="flex-1">{controlBlockedReason}</span>
@@ -521,7 +521,7 @@ export function StageView({ inactive = false }: { inactive?: boolean } = {}) {
 // ---------------------------------------------------------------------------
 
 function Shell({ children, padBottom }: { children: React.ReactNode; padBottom?: boolean }) {
-  return <div className={cx('max-w-7xl mx-auto w-full px-4 sm:px-6', padBottom ? 'pb-40' : 'pb-10')}>{children}</div>;
+  return <div className={cx('max-w-7xl mx-auto w-full px-4 sm:px-6', padBottom ? 'pb-48' : 'pb-10')}>{children}</div>;
 }
 
 function Stat({ label, children, tone }: { label: string; children: React.ReactNode; tone: 'gold' | 'jade' }) {
@@ -620,7 +620,7 @@ function ControlBar({
   const { t } = useT();
   return (
     <BodyPortal>
-    <div className="fixed inset-x-0 z-30 border-t border-line/60 glass-bar pb-3 bottom-[calc(4.1rem+env(safe-area-inset-bottom))] md:bottom-0 md:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+    <div className="fixed z-30 left-3 right-3 mx-auto max-w-3xl rounded-[1.75rem] border border-line/60 glass-panel pb-3 bottom-[var(--above-nav)] md:bottom-[var(--nav-gap)]">
       <div className="max-w-3xl mx-auto px-3 sm:px-4 pt-3 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1.5fr)] gap-2 sm:gap-3 items-stretch">
         <Button size="xl" variant="secondary" onClick={onPrev} disabled={!canPrev} className="px-2" aria-label={t('Previous song')}>
           <ChevronLeft className="w-6 h-6" />

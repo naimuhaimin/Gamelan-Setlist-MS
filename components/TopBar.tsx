@@ -136,8 +136,11 @@ export function BottomNav() {
   const navTarget = useNavTarget();
   const isLive = stageLive;
   return (
-    <nav className="md:hidden fixed inset-x-0 bottom-0 z-40 border-t border-line/60 glass-bar safe-bottom" aria-label="Main">
-      <div className="grid grid-cols-5 pt-1.5">
+    <nav
+      className="md:hidden fixed z-40 left-3 right-3 mx-auto max-w-md bottom-[var(--nav-gap)] h-[var(--nav-h)] rounded-full border border-line/60 glass-panel px-1"
+      aria-label="Main"
+    >
+      <div className="grid grid-cols-5 h-full items-center">
         {NAV.map(({ href, label, icon: Icon }) => {
           const active = isActive(href);
           return (
@@ -145,7 +148,10 @@ export function BottomNav() {
               key={href}
               {...navTarget(href)}
               aria-current={active ? 'page' : undefined}
-              className={cx('flex flex-col items-center gap-0.5 py-1 text-[11px] font-medium', active ? 'text-brass' : 'text-muted')}
+              className={cx(
+                'flex flex-col items-center gap-0.5 text-[10.5px] font-medium transition-colors duration-300',
+                active ? 'text-brass' : 'text-muted'
+              )}
             >
               <span
                 className={cx(

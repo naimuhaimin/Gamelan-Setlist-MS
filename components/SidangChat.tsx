@@ -40,8 +40,8 @@ export function ChatLauncher({ sessionId, sessionName, raised }: { sessionId: st
           'fixed right-4 z-30 h-14 pl-4 pr-5 rounded-full shadow-2xl inline-flex items-center gap-2 font-semibold',
           'bg-brass text-brass-ink hover:bg-brass-strong transition-[bottom]',
           raised
-            ? 'bottom-[calc(10.5rem+env(safe-area-inset-bottom))] md:bottom-[7rem]'
-            : 'bottom-[calc(5.25rem+env(safe-area-inset-bottom))] md:bottom-6'
+            ? 'bottom-[calc(var(--above-nav)+6.5rem)] md:bottom-[7.5rem]'
+            : 'bottom-[calc(var(--above-nav)+0.25rem)] md:bottom-6'
         )}
       >
         <MessageCircle className="w-6 h-6" />

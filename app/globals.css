@@ -228,6 +228,26 @@
   .glass-panel { background-color: rgb(var(--surface) / 0.98); }
 }
 
+/* Home moments: tiles glide sideways in a seamless loop (the list is rendered twice) */
+.marquee {
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 1.5rem, #000 calc(100% - 1.5rem), transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 1.5rem, #000 calc(100% - 1.5rem), transparent);
+}
+.marquee-track {
+  display: flex;
+  width: max-content;
+  animation: marquee var(--marquee-dur, 40s) linear infinite;
+}
+.marquee:hover .marquee-track,
+.marquee:active .marquee-track,
+.marquee:focus-within .marquee-track {
+  animation-play-state: paused;
+}
+@keyframes marquee {
+  to { transform: translate3d(-50%, 0, 0); }
+}
+
 /* Now playing bar: bouncing equaliser */
 .eq-bar {
   height: 100%;
@@ -244,5 +264,7 @@
 @media (prefers-reduced-motion: reduce) {
   body::before,
   body::after,
-  .eq-bar { animation: none; }
+  .eq-bar,
+  .marquee-track { animation: none; }
+  .marquee { overflow-x: auto; }
 }

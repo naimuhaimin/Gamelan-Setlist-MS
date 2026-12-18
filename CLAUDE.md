@@ -38,7 +38,7 @@ Konvo (`events`) → Sidang (`sessions.event_id`) → Bahagian (`parts`) → ord
 
 ## UI
 
-- Routes: `/` (HomeView), `/live` (StageView), `/konvo/[id]` (ConvoView), `/sidang/[id]?view=live|list|edit` (SidangView), `/library`, `/settings` (SettingsView).
+- Routes: `/` (HomeView), `/live` (StageView), `/konvo/[id]` (ConvoView), `/sidang/[id]?view=live|list|edit` (SidangView), `/moments?event=<id>|team` (MomentsView), `/library`, `/settings` (SettingsView, reached from the account button; it is not a nav tab).
 - `components/AppShell.tsx` (in `app/layout.tsx`): navbar + phone bottom tabs (`TopBar.tsx`), dialogs, toaster, and the lock-screen/chime hooks so they keep running across pages. Use `useShell()` to open dialogs or reach those features.
 - `components/Cards.tsx`: Konvo/Sidang/Live-now cards and helpers (`formatDate`, `sidangUrl`).
 - `components/ui.tsx`: primitives (Button, IconButton, Modal as a bottom sheet on phones, Field, Input, Stepper, Chip, Toggle, Badge, ConfirmDialog, Toaster). Reuse them.
@@ -72,6 +72,11 @@ Konvo (`events`) → Sidang (`sessions.event_id`) → Bahagian (`parts`) → ord
 
 ## Song notes, Summary, comments, notifications (schema section 10)
 - **Song notes**: `songs.notes` (≤200 chars), edited in the Library form, shown via `SongNote` (ui.tsx) on Live, Up next, list, library. `notesEnabled` is false until the column exists; `insertSong`/`updateSong` only send `notes` when set.
-- **Summary tab** (`components/SidangSummary.tsx`, `lib/summary.ts`): built from `play_log`, one row each time the stage moves (`logPlay` in stageContext: goToIndex, goLive with `started_part`, finishPart as kind `finish`, un-finish). Only the latest run of each Bahagian counts. Votes come live from `queue_votes` while the setlist position exists, else from the snapshot taken at finish.
+- **Summary tab** (`components/SidangSummary.tsx`, `lib/summary.ts`): built from `play_log`, one row each time the stage moves (`logPlay` in stageContext: goToIndex, goLive with `started_part`, finishPart as kind `finish`, un-finish). Every run of a Bahagian counts: a restart adds to its time. Each row lasts until the next row of the Sidang's log, so time while it was finished or another Bahagian was live isn't counted. `goLive` logs a finish for a Bahagian that was still running when the stage switches away. Votes come live from `queue_votes` while the setlist position exists, else from the snapshot taken at finish.
 - **Sidang comments**: `sidang_comments` table, same shape as chat; `useChat(sessionId, 'sidang_comments')`.
 - **Notifications** (opt-in, Settings): `lib/usePush.ts` registers `/sw.js` (served by `app/sw.js/route.ts`, no fetch handler) and stores the subscription in `push_subscriptions`. `goLive` sets `room_state.live_key` then POSTs `/api/notify`, which reads the stage from the DB itself, claims `notified_key` (one send per go-live) and pushes with `web-push`. Needs `NEXT_PUBLIC_VAPID_PUBLIC_KEY` + `VAPID_PRIVATE_KEY` (in .env.local and in Vercel for Production and Preview); without them the switch is hidden. iPhone needs the app on the Home Screen.
+
+## Moments wall (schema section 18, 18b, 18c)
+- Instagram-style feed at `/moments` (nav tab): posts of 1–10 photos + caption, newest first, one scroll, captions inline (3 lines, "more" expands in place). `components/MomentsView.tsx` (feed, `PhotoCarousel`, composer, `MomentsStrip` on event pages), `lib/useMoments.ts` (pages of 8, own realtime channel; `available` false until the table exists).
+- `moments` table + public `moments` storage bucket (images only, 5 MB). `photos` = storage paths in order; `aspect` = first photo's width/height clamped 0.8–1.91, used as the frame for every photo in the post. `event_ids` tags any number of events (empty = team moment; no FK, a trigger on `events` delete untags it); the composer pre-selects events happening today. The event filter uses `contains`. `happened_on` (DATE, 18c) is the day it happened, chosen in the composer (today by default, can be earlier for photos shared later); the feed is ordered by `happened_on` desc then `created_at` desc and pages with that pair as the cursor. Backdated posts show the date instead of "2h ago".
+- Photos are shrunk on the phone (`lib/image.ts`, 1600px JPEG) before upload. Author name is shared with chat (`anjung_chat_name`); delete = own posts (device id) or Maestro/Admin.

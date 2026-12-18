@@ -495,3 +495,60 @@ ALTER TABLE public.song_request_votes ADD COLUMN IF NOT EXISTS vote SMALLINT NOT
 DO $$ BEGIN
   ALTER TABLE public.song_request_votes ADD CONSTRAINT song_request_votes_vote_check CHECK (vote IN (1, -1));
 EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+-- 18. MOMENTS WALL (migration; safe to re-run)
+-- Photo posts with a caption, newest first, like a social feed. 1–10 photos per post, stored in the public
+-- `moments` bucket (paths in `photos`, in order). event_ids = the events it is tagged with (any number);
+-- empty = a team moment outside events. Deleting an event removes it from every post's tags.
+-- aspect = width / height of the first photo (clamped 0.8–1.91) so every photo in the post uses the same frame.
+CREATE TABLE IF NOT EXISTS public.moments (
+    id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+    author TEXT NOT NULL CHECK (char_length(author) BETWEEN 1 AND 40),
+    device_id TEXT NOT NULL DEFAULT '',
+    caption TEXT NOT NULL DEFAULT '' CHECK (char_length(caption) <= 2200),
+    event_ids TEXT[] NOT NULL DEFAULT '{}',
+    photos TEXT[] NOT NULL CHECK (cardinality(photos) BETWEEN 1 AND 10),
+    aspect REAL NOT NULL DEFAULT 1 CHECK (aspect BETWEEN 0.8 AND 1.91),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS moments_created_idx ON public.moments (created_at DESC);
+-- 18b. Tag several events per post (replaces the first version's single event_id; safe to re-run)
+ALTER TABLE public.moments ADD COLUMN IF NOT EXISTS event_ids TEXT[] NOT NULL DEFAULT '{}';
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'moments' AND column_name = 'event_id') THEN
+    UPDATE public.moments SET event_ids = ARRAY[event_id] WHERE event_id IS NOT NULL AND cardinality(event_ids) = 0;
+    ALTER TABLE public.moments DROP COLUMN event_id;
+  END IF;
+END $$;
+DROP INDEX IF EXISTS public.moments_event_idx;
+CREATE INDEX IF NOT EXISTS moments_event_ids_idx ON public.moments USING GIN (event_ids);
+CREATE OR REPLACE FUNCTION public.moments_untag_event() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  UPDATE public.moments SET event_ids = array_remove(event_ids, OLD.id) WHERE OLD.id = ANY (event_ids);
+  RETURN OLD;
+END $$;
+DROP TRIGGER IF EXISTS moments_untag_event ON public.events;
+CREATE TRIGGER moments_untag_event AFTER DELETE ON public.events FOR EACH ROW EXECUTE FUNCTION public.moments_untag_event();
+-- 18c. The day the moment happened (can be earlier than the post, for photos shared later). The feed is
+-- ordered by it, newest first, then by post time. Safe to re-run.
+ALTER TABLE public.moments ADD COLUMN IF NOT EXISTS happened_on DATE;
+UPDATE public.moments SET happened_on = (created_at AT TIME ZONE 'Asia/Kuala_Lumpur')::date WHERE happened_on IS NULL;
+ALTER TABLE public.moments ALTER COLUMN happened_on SET DEFAULT ((NOW() AT TIME ZONE 'Asia/Kuala_Lumpur')::date);
+ALTER TABLE public.moments ALTER COLUMN happened_on SET NOT NULL;
+CREATE INDEX IF NOT EXISTS moments_happened_idx ON public.moments (happened_on DESC, created_at DESC);
+ALTER TABLE public.moments ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Public Read Moments" ON public.moments;
+CREATE POLICY "Public Read Moments" ON public.moments FOR SELECT USING (true);
+DROP POLICY IF EXISTS "Public Write Moments" ON public.moments;
+CREATE POLICY "Public Write Moments" ON public.moments FOR ALL USING (true) WITH CHECK (true);
+DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.moments; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+-- Photo storage: public read, images only, at most 5 MB each (the app shrinks photos to ~1600px first)
+INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+VALUES ('moments', 'moments', true, 5242880, ARRAY['image/jpeg', 'image/png', 'image/webp'])
+ON CONFLICT (id) DO UPDATE SET public = true, file_size_limit = 5242880, allowed_mime_types = ARRAY['image/jpeg', 'image/png', 'image/webp'];
+DROP POLICY IF EXISTS "Moments read" ON storage.objects;
+CREATE POLICY "Moments read" ON storage.objects FOR SELECT USING (bucket_id = 'moments');
+DROP POLICY IF EXISTS "Moments upload" ON storage.objects;
+CREATE POLICY "Moments upload" ON storage.objects FOR INSERT WITH CHECK (bucket_id = 'moments');
+DROP POLICY IF EXISTS "Moments delete" ON storage.objects;
+CREATE POLICY "Moments delete" ON storage.objects FOR DELETE USING (bucket_id = 'moments');

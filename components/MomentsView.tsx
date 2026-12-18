@@ -1,0 +1,797 @@
+'use client';
+
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { Check, ChevronLeft, ChevronRight, ImagePlus, Images, MapPin, MoreHorizontal, Plus, Trash2, X } from 'lucide-react';
+import type { ConvoEvent, Moment } from '@/types';
+import { useStage } from '@/lib/stageContext';
+import { plural, useT } from '@/lib/i18n';
+import { useMoments } from '@/lib/useMoments';
+import { shrinkPhoto } from '@/lib/image';
+import * as api from '@/lib/supabaseService';
+import { Button, Card, Chip, ConfirmDialog, EmptyState, Field, FilterPill, IconButton, Input, Modal, cx } from './ui';
+import { formatDate, todayKey } from './Cards';
+
+const DEVICE_KEY = 'gamelan_device_id';
+const NAME_KEY = 'anjung_chat_name'; // the same name people use in chat
+const MAX_PHOTOS = 10;
+const CAPTION_MAX = 2200;
+
+const readLocal = (key: string) => {
+  try {
+    return localStorage.getItem(key) || '';
+  } catch {
+    return '';
+  }
+};
+const writeLocal = (key: string, value: string) => {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    /* private mode */
+  }
+};
+const deviceId = () => {
+  let id = readLocal(DEVICE_KEY);
+  if (!id) {
+    id = `dev-${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36)}`;
+    writeLocal(DEVICE_KEY, id);
+  }
+  return id;
+};
+
+/** "5 min ago", "2 days ago"… in the app's language; a date after a week. */
+function useTimeAgo() {
+  const { lang } = useT();
+  return useCallback(
+    (iso: string) => {
+      const locale = lang === 'ms' ? 'ms-MY' : 'en-GB';
+      const secs = Math.round((Date.now() - new Date(iso).getTime()) / 1000);
+      const rtf = new Intl.RelativeTimeFormat(locale, { numeric: 'auto', style: 'short' });
+      if (secs < 60) return rtf.format(0, 'second');
+      if (secs < 3600) return rtf.format(-Math.floor(secs / 60), 'minute');
+      if (secs < 86400) return rtf.format(-Math.floor(secs / 3600), 'hour');
+      if (secs < 7 * 86400) return rtf.format(-Math.floor(secs / 86400), 'day');
+      return new Date(iso).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' });
+    },
+    [lang]
+  );
+}
+
+/** Local YYYY-MM-DD of a timestamp. */
+const dayOf = (iso: string) => {
+  const d = new Date(iso);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+/** "2h ago" for a post shared on the day it happened; the day itself ("12 Dec 2026") for one shared later. */
+function useWhen() {
+  const ago = useTimeAgo();
+  const { lang } = useT();
+  return useCallback(
+    (m: Pick<Moment, 'happened_on' | 'created_at'>) =>
+      !m.happened_on || m.happened_on >= dayOf(m.created_at)
+        ? ago(m.created_at)
+        : new Date(m.happened_on + 'T00:00').toLocaleDateString(lang === 'ms' ? 'ms-MY' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' }),
+    [ago, lang]
+  );
+}
+
+const happeningToday = (e: ConvoEvent, today: string) => !!e.start_date && e.start_date <= today && (e.end_date || e.start_date) >= today;
+
+// ------------------------------------------------------------------------------------------------
+// Photo carousel (swipe on phones, arrows on desktop)
+// ------------------------------------------------------------------------------------------------
+
+function PhotoCarousel({ photos, aspect, alt }: { photos: string[]; aspect: number; alt: string }) {
+  const { t } = useT();
+  const track = useRef<HTMLDivElement>(null);
+  const [index, setIndex] = useState(0);
+  const many = photos.length > 1;
+
+  const onScroll = () => {
+    const el = track.current;
+    if (el) setIndex(Math.round(el.scrollLeft / Math.max(1, el.clientWidth)));
+  };
+  const go = (i: number) => {
+    const el = track.current;
+    if (el) el.scrollTo({ left: i * el.clientWidth, behavior: 'smooth' });
+  };
+
+  return (
+    <div className="relative group">
+      <div
+        ref={track}
+        onScroll={many ? onScroll : undefined}
+        data-no-swipe
+        className={cx('flex bg-black/40', many && 'overflow-x-auto snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden')}
+        style={{ aspectRatio: String(aspect) }}
+      >
+        {photos.map((p, i) => (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            key={p}
+            src={api.momentPhotoUrl(p)}
+            alt={many ? `${alt} (${i + 1}/${photos.length})` : alt}
+            loading="lazy"
+            decoding="async"
+            draggable={false}
+            className="w-full h-full shrink-0 snap-center object-cover"
+          />
+        ))}
+      </div>
+
+      {many && (
+        <>
+          <span className="absolute top-3 right-3 rounded-full bg-black/55 text-white text-xs font-semibold px-2 py-0.5 tabular backdrop-blur-sm">
+            {index + 1}/{photos.length}
+          </span>
+          {index > 0 && (
+            <button
+              type="button"
+              onClick={() => go(index - 1)}
+              aria-label={t('Previous photo')}
+              className="hidden md:grid absolute left-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-white/85 text-black place-items-center opacity-0 group-hover:opacity-100 transition-opacity"
+            >
+              <ChevronLeft className="w-5 h-5" />
+            </button>
+          )}
+          {index < photos.length - 1 && (
+            <button
+              type="button"
+              onClick={() => go(index + 1)}
+              aria-label={t('Next photo')}
+              className="hidden md:grid absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-white/85 text-black place-items-center opacity-0 group-hover:opacity-100 transition-opacity"
+            >
+              <ChevronRight className="w-5 h-5" />
+            </button>
+          )}
+        </>
+      )}
+      {many && (
+        <div className="flex justify-center gap-1.5 pt-2.5" aria-hidden="true">
+          {photos.map((p, i) => (
+            <span
+              key={p}
+              className={cx('h-1.5 rounded-full transition-all duration-300 ease-fluid', i === index ? 'w-4 bg-brass' : 'w-1.5 bg-line-strong')}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------
+// Caption: three lines, "more" expands it in place
+// ------------------------------------------------------------------------------------------------
+
+function Caption({ author, text }: { author: string; text: string }) {
+  const { t } = useT();
+  const ref = useRef<HTMLParagraphElement>(null);
+  const [open, setOpen] = useState(false);
+  const [clamped, setClamped] = useState(false);
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (el && !open) setClamped(el.scrollHeight > el.clientHeight + 1);
+  }, [text, open]);
+
+  if (!text) return null;
+  return (
+    <div className="px-4 pt-2 text-[15px] leading-snug">
+      <p ref={ref} className={cx('whitespace-pre-line break-words', !open && 'line-clamp-3')}>
+        <span className="font-semibold mr-1.5">{author}</span>
+        {text}
+      </p>
+      {clamped && !open && (
+        <button type="button" onClick={() => setOpen(true)} className="text-muted text-sm mt-0.5 hover:text-ink">
+          {t('more')}
+        </button>
+      )}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------
+// One post
+// ------------------------------------------------------------------------------------------------
+
+function MomentCard({ m, tagged, canDelete, onDelete }: { m: Moment; tagged: ConvoEvent[]; canDelete: boolean; onDelete: () => void }) {
+  const { t } = useT();
+  const when = useWhen();
+  const [menu, setMenu] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+
+  return (
+    <Card className="overflow-hidden pb-4">
+      <div className="flex items-center gap-3 px-4 py-3">
+        <span className="w-9 h-9 rounded-full shrink-0 grid place-items-center bg-brass-soft text-brass font-bold ring-1 ring-brass/30">
+          {m.author.trim().charAt(0).toUpperCase() || '?'}
+        </span>
+        <div className="min-w-0 flex-1 leading-tight">
+          <div className="flex items-baseline gap-1.5 min-w-0">
+            <span className="font-semibold truncate">{m.author}</span>
+            <span className="text-xs text-muted shrink-0">· {when(m)}</span>
+          </div>
+          {tagged.length > 0 && (
+            <div className="flex items-start gap-1 mt-0.5 text-xs text-muted">
+              <MapPin className="w-3.5 h-3.5 shrink-0 text-brass" />
+              <span className="min-w-0 line-clamp-2">
+                {tagged.map((e, i) => (
+                  <React.Fragment key={e.id}>
+                    {i > 0 && <span className="text-faint"> · </span>}
+                    <Link href={`/konvo/${encodeURIComponent(e.id)}`} className="hover:text-ink hover:underline">
+                      {e.name}
+                    </Link>
+                  </React.Fragment>
+                ))}
+              </span>
+            </div>
+          )}
+        </div>
+        {canDelete && (
+          <div className="relative">
+            <IconButton label={t('More options')} size="sm" onClick={() => setMenu((v) => !v)}>
+              <MoreHorizontal className="w-5 h-5" />
+            </IconButton>
+            {menu && (
+              <>
+                <div className="fixed inset-0 z-10" onClick={() => setMenu(false)} />
+                <div className="absolute right-0 top-9 z-20 min-w-[10rem] rounded-xl border border-line/60 glass-panel p-1 animate-fade-in">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenu(false);
+                      setConfirm(true);
+                    }}
+                    className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-danger hover:bg-raised"
+                  >
+                    <Trash2 className="w-4 h-4" /> {t('Delete post')}
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        )}
+      </div>
+
+      <PhotoCarousel photos={m.photos} aspect={m.aspect} alt={m.caption ? m.caption.slice(0, 120) : t('Photo by {name}', { name: m.author })} />
+      <Caption author={m.author} text={m.caption} />
+
+      <ConfirmDialog
+        open={confirm}
+        title={t('Delete this post?')}
+        confirmLabel={t('Delete')}
+        onCancel={() => setConfirm(false)}
+        onConfirm={() => {
+          setConfirm(false);
+          onDelete();
+        }}
+      >
+        <p>{t('The photos and caption are removed for everyone.')}</p>
+      </ConfirmDialog>
+    </Card>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------
+// New post
+// ------------------------------------------------------------------------------------------------
+
+type Picked = { id: string; file: File; url: string };
+
+function MomentComposer({ open, onClose, onPosted, presetEvent }: { open: boolean; onClose: () => void; onPosted: (m: Moment) => void; presetEvent?: string }) {
+  const { events, notify } = useStage();
+  const { t } = useT();
+  const [picked, setPicked] = useState<Picked[]>([]);
+  const [caption, setCaption] = useState('');
+  const [name, setName] = useState('');
+  const [eventIds, setEventIds] = useState<string[]>([]);
+  const [day, setDay] = useState(todayKey());
+  const [tagsTouched, setTagsTouched] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const eventOptions = useMemo(
+    () => [...events].sort((a, b) => (b.start_date || '').localeCompare(a.start_date || '') || a.name.localeCompare(b.name)),
+    [events]
+  );
+
+  useEffect(() => {
+    if (!open) return;
+    setName(readLocal(NAME_KEY));
+    const today = todayKey();
+    setDay(today);
+    setTagsTouched(!!presetEvent);
+    setEventIds(presetEvent ? [presetEvent] : events.filter((e) => happeningToday(e, today)).map((e) => e.id));
+  }, [open, presetEvent, events]);
+
+  // Changing the date re-picks the events on that day, until the tags are changed by hand
+  const changeDay = (v: string) => {
+    const d = v && v <= todayKey() ? v : todayKey();
+    setDay(d);
+    if (!tagsTouched) setEventIds(events.filter((e) => happeningToday(e, d)).map((e) => e.id));
+  };
+
+  const toggleEvent = (id: string) => {
+    setTagsTouched(true);
+    setEventIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
+  const reset = () => {
+    picked.forEach((p) => URL.revokeObjectURL(p.url));
+    setPicked([]);
+    setCaption('');
+    setBusy(null);
+  };
+  const close = () => {
+    if (busy) return;
+    reset();
+    onClose();
+  };
+
+  const add = (files: FileList | null) => {
+    if (!files) return;
+    const room = MAX_PHOTOS - picked.length;
+    const list = Array.from(files).filter((f) => f.type.startsWith('image/') || /\.(heic|heif)$/i.test(f.name));
+    if (list.length > room) notify(t('Up to {n} photos per post.', { n: MAX_PHOTOS }), 'info');
+    setPicked((prev) => [
+      ...prev,
+      ...list.slice(0, room).map((file) => ({ id: Math.random().toString(36).slice(2), file, url: URL.createObjectURL(file) })),
+    ]);
+  };
+  const remove = (id: string) =>
+    setPicked((prev) => {
+      const p = prev.find((x) => x.id === id);
+      if (p) URL.revokeObjectURL(p.url);
+      return prev.filter((x) => x.id !== id);
+    });
+
+  const post = async () => {
+    const author = name.trim();
+    if (!picked.length || !author) return;
+    writeLocal(NAME_KEY, author);
+    const uploaded: string[] = [];
+    let aspect = 1;
+    try {
+      for (let i = 0; i < picked.length; i++) {
+        setBusy(t('Uploading {n} of {total}…', { n: i + 1, total: picked.length }));
+        let shrunk;
+        try {
+          shrunk = await shrinkPhoto(picked[i].file);
+        } catch {
+          throw new Error(t('“{file}” can’t be read on this phone. Try a JPEG or PNG.', { file: picked[i].file.name }));
+        }
+        if (i === 0) aspect = Math.min(1.91, Math.max(0.8, shrunk.width / shrunk.height));
+        uploaded.push(await api.uploadMomentPhoto(shrunk.blob));
+      }
+      setBusy(t('Posting…'));
+      const m: Moment = {
+        id: api.newId('moment'),
+        author,
+        device_id: deviceId(),
+        caption: caption.trim().slice(0, CAPTION_MAX),
+        event_ids: eventOptions.filter((e) => eventIds.includes(e.id)).map((e) => e.id),
+        photos: uploaded,
+        aspect: Math.round(aspect * 1000) / 1000,
+        happened_on: day,
+        created_at: new Date().toISOString(),
+      };
+      const { created_at: _c, ...row } = m;
+      await api.insertMoment(row);
+      onPosted(m);
+      notify(t('Posted'), 'success');
+      reset();
+      onClose();
+    } catch (err) {
+      api.removeMomentPhotos(uploaded).catch(() => undefined);
+      setBusy(null);
+      notify((err as Error).message || t('Couldn’t post. Try again.'), 'error');
+    }
+  };
+
+  return (
+    <Modal
+      open={open}
+      onClose={close}
+      title={t('New moment')}
+      size="md"
+      footer={
+        <>
+          <Button variant="ghost" onClick={close} disabled={!!busy}>
+            {t('Cancel')}
+          </Button>
+          <Button variant="primary" onClick={post} disabled={!!busy || !picked.length || !name.trim()}>
+            {busy ?? t('Post')}
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <input
+          ref={inputRef}
+          type="file"
+          accept="image/*"
+          multiple
+          className="hidden"
+          onChange={(e) => {
+            add(e.target.files);
+            e.target.value = '';
+          }}
+        />
+        {picked.length ? (
+          <div className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1 scrollbar-thin" data-no-swipe>
+            {picked.map((p, i) => (
+              <div key={p.id} className="relative w-24 h-24 shrink-0 rounded-xl overflow-hidden border border-line bg-raised">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={p.url} alt="" className="w-full h-full object-cover" />
+                {i === 0 && (
+                  <span className="absolute left-1 bottom-1 rounded-md bg-black/60 text-white text-[10px] font-semibold px-1.5 py-px">{t('Cover')}</span>
+                )}
+                {!busy && (
+                  <button
+                    type="button"
+                    onClick={() => remove(p.id)}
+                    aria-label={t('Remove photo')}
+                    className="absolute right-1 top-1 w-6 h-6 rounded-full bg-black/65 text-white grid place-items-center"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            ))}
+            {picked.length < MAX_PHOTOS && !busy && (
+              <button
+                type="button"
+                onClick={() => inputRef.current?.click()}
+                className="w-24 h-24 shrink-0 rounded-xl border border-dashed border-line-strong text-muted hover:text-ink hover:border-brass/60 grid place-items-center"
+                aria-label={t('Add more photos')}
+              >
+                <Plus className="w-6 h-6" />
+              </button>
+            )}
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => inputRef.current?.click()}
+            className="w-full aspect-[16/9] rounded-2xl border border-dashed border-line-strong text-muted hover:text-ink hover:border-brass/60 flex flex-col items-center justify-center gap-2"
+          >
+            <ImagePlus className="w-9 h-9" />
+            <span className="font-medium">{t('Choose photos')}</span>
+            <span className="text-xs text-faint">{t('Up to {n} photos per post.', { n: MAX_PHOTOS })}</span>
+          </button>
+        )}
+
+        <Field label={t('Caption')} htmlFor="moment-caption" hint={`${caption.length}/${CAPTION_MAX}`}>
+          <textarea
+            id="moment-caption"
+            value={caption}
+            maxLength={CAPTION_MAX}
+            onChange={(e) => setCaption(e.target.value)}
+            rows={3}
+            placeholder={t('Write a caption…')}
+            className="w-full rounded-xl bg-bg/50 border border-line px-3.5 py-2.5 text-base placeholder:text-faint focus:outline-none focus:border-brass/70 resize-y"
+          />
+        </Field>
+
+        <Field
+          label={t('Date')}
+          htmlFor="moment-date"
+          hint={day === todayKey() ? t('Today. Pick an earlier day for photos you’re sharing later.') : formatDate(day)}
+        >
+          <Input id="moment-date" type="date" value={day} max={todayKey()} onChange={(e) => changeDay(e.target.value)} disabled={!!busy} />
+        </Field>
+
+        <div>
+          <div className="flex items-baseline justify-between gap-2 mb-1.5">
+            <span className="text-sm font-medium">{t('Events')}</span>
+            {eventIds.length > 0 && (
+              <button type="button" onClick={() => { setTagsTouched(true); setEventIds([]); }} className="text-xs text-muted hover:text-ink" disabled={!!busy}>
+                {t('Clear')}
+              </button>
+            )}
+          </div>
+          {eventOptions.length ? (
+            <div className="flex flex-wrap gap-2 max-h-40 overflow-y-auto p-0.5" role="group" aria-label={t('Events')}>
+              {eventOptions.map((e) => {
+                const on = eventIds.includes(e.id);
+                return (
+                  <Chip key={e.id} selected={on} onClick={() => toggleEvent(e.id)} className="max-w-full inline-flex items-center gap-1">
+                    {on && <Check className="w-3.5 h-3.5 shrink-0" />}
+                    <span className="truncate">{e.name}</span>
+                  </Chip>
+                );
+              })}
+            </div>
+          ) : null}
+          <p className="text-xs text-muted mt-1.5">
+            {eventIds.length
+              ? plural(eventIds.length, 'Tagged in {n} event', 'Tagged in {n} events')
+              : t('No event picked: this is a team moment. Tap every event the photos are from.')}
+          </p>
+        </div>
+
+        <Field label={t('Your name')} htmlFor="moment-name">
+          <Input id="moment-name" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} placeholder={t('Shown on your post')} />
+        </Field>
+      </div>
+    </Modal>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------
+// The wall
+// ------------------------------------------------------------------------------------------------
+
+export function MomentsView() {
+  const { events, isManager, notify } = useStage();
+  const { t } = useT();
+  const params = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname() || '/moments';
+  const param = params.get('event');
+  const filter: api.MomentFilter = param === 'team' ? { kind: 'team' } : param ? { kind: 'event', eventId: param } : { kind: 'all' };
+  const { posts, available, hasMore, loadingMore, loadMore, addLocal, removeLocal, reload } = useMoments(filter);
+  const [composing, setComposing] = useState(false);
+  const [eventCounts, setEventCounts] = useState<Record<string, number>>({});
+  const [me, setMe] = useState('');
+  const sentinel = useRef<HTMLDivElement>(null);
+
+  useEffect(() => setMe(readLocal(DEVICE_KEY)), [composing]);
+  useEffect(() => {
+    if (available) api.fetchMomentEventCounts().then(setEventCounts).catch(() => undefined);
+  }, [available, posts.length]);
+
+  // Load the next page when the bottom comes into view
+  useEffect(() => {
+    const el = sentinel.current;
+    if (!el || !hasMore) return;
+    const io = new IntersectionObserver((entries) => entries[0].isIntersecting && loadMore(), { rootMargin: '800px 0px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [hasMore, loadMore, posts.length]);
+
+  const byId = useMemo(() => new Map(events.map((e) => [e.id, e])), [events]);
+  const chipEvents = useMemo(
+    () =>
+      // Every event, newest first; the count shows how many moments each has
+      [...events].sort((a, b) => (b.start_date || '').localeCompare(a.start_date || '') || a.name.localeCompare(b.name)),
+    [events]
+  );
+
+  const setFilter = (value: string | null) => router.replace(value ? `${pathname}?event=${encodeURIComponent(value)}` : pathname, { scroll: false });
+
+  const remove = async (m: Moment) => {
+    removeLocal(m.id);
+    try {
+      await api.deleteMoment(m);
+    } catch {
+      notify(t('Couldn’t delete it. Try again.'), 'error');
+      reload();
+    }
+  };
+
+  return (
+    <div className="max-w-xl mx-auto w-full px-3 sm:px-6 pb-10">
+      <div className="flex items-end justify-between gap-3 pt-6">
+        <div>
+          <h1 className="font-display text-3xl sm:text-4xl font-bold">{t('Moments')}</h1>
+          <p className="text-sm text-muted mt-0.5">{t('Photos from performances, practice and everything in between.')}</p>
+        </div>
+        {available && (
+          <Button variant="primary" className="hidden md:inline-flex" onClick={() => setComposing(true)}>
+            <Plus className="w-4 h-4" /> {t('New post')}
+          </Button>
+        )}
+      </div>
+
+      {available !== false && (
+        <div className="mt-4 flex items-center gap-2">
+          <div role="group" aria-label={t('Show')} className="inline-flex shrink-0 h-9 p-0.5 rounded-full border border-line bg-raised/60 text-sm font-medium">
+            {(
+              [
+                ['all', t('All')],
+                ['team', t('Team')],
+              ] as const
+            ).map(([k, lbl]) => (
+              <button
+                key={k}
+                type="button"
+                aria-pressed={filter.kind === k}
+                onClick={() => setFilter(k === 'all' ? null : 'team')}
+                className={cx(
+                  'px-3.5 rounded-full transition-colors ease-fluid [touch-action:manipulation]',
+                  filter.kind === k ? 'bg-raised text-ink ring-1 ring-line-strong shadow-sm' : 'text-muted hover:text-ink'
+                )}
+              >
+                {lbl}
+              </button>
+            ))}
+          </div>
+          {chipEvents.length > 0 && (
+            <FilterPill
+              label={t('Event')}
+              value={filter.kind === 'event' ? filter.eventId : null}
+              onChange={(v) => setFilter(v)}
+              options={chipEvents.map((e) => ({ value: e.id, label: e.name, count: eventCounts[e.id] ?? 0 }))}
+              className="min-w-0 sm:max-w-[18rem]"
+            />
+          )}
+        </div>
+      )}
+
+      <div className="mt-4 space-y-5">
+        {available === null ? (
+          [0, 1].map((i) => (
+            <Card key={i} className="overflow-hidden">
+              <div className="flex items-center gap-3 px-4 py-3">
+                <span className="w-9 h-9 rounded-full bg-raised animate-pulse" />
+                <span className="h-3 w-32 rounded bg-raised animate-pulse" />
+              </div>
+              <div className="aspect-square bg-raised/60 animate-pulse" />
+              <div className="h-12" />
+            </Card>
+          ))
+        ) : available === false ? (
+          <Card>
+            <EmptyState icon={<Images className="w-10 h-10" />} title={t('Moments isn’t set up yet')}>
+              {t('An Admin needs to run section 18 of supabase-schema.sql in Supabase.')}
+            </EmptyState>
+          </Card>
+        ) : !posts.length ? (
+          <Card>
+            <EmptyState
+              icon={<Images className="w-10 h-10" />}
+              title={filter.kind === 'all' ? t('No moments yet') : t('Nothing here yet')}
+              action={
+                <Button variant="primary" onClick={() => setComposing(true)}>
+                  <ImagePlus className="w-4 h-4" /> {t('Post the first one')}
+                </Button>
+              }
+            >
+              {t('Share photos from performances, practice and everything in between.')}
+            </EmptyState>
+          </Card>
+        ) : (
+          posts.map((m) => (
+            <MomentCard
+              key={m.id}
+              m={m}
+              tagged={m.event_ids.map((id) => byId.get(id)).filter((e): e is ConvoEvent => !!e)}
+              canDelete={isManager || (!!me && m.device_id === me)}
+              onDelete={() => remove(m)}
+            />
+          ))
+        )}
+        <div ref={sentinel} />
+        {loadingMore && <div className="mx-auto w-6 h-6 rounded-full border-2 border-line border-t-brass animate-spin" />}
+        {available && posts.length > 0 && !hasMore && <p className="text-center text-xs text-faint py-2">{t('You’re all caught up')}</p>}
+      </div>
+
+      {available && (
+        <button
+          type="button"
+          onClick={() => setComposing(true)}
+          aria-label={t('New post')}
+          className={cx(
+            'md:hidden fixed right-4 z-30 w-14 h-14 rounded-full bg-brass text-brass-ink grid place-items-center glass-sheen',
+            'bottom-[calc(var(--above-nav)+var(--player-h,0px)+0.25rem)] active:scale-90 transition-transform duration-300 ease-fluid'
+          )}
+        >
+          <Plus className="w-7 h-7" />
+        </button>
+      )}
+
+      <MomentComposer
+        open={composing}
+        onClose={() => setComposing(false)}
+        onPosted={addLocal}
+        presetEvent={filter.kind === 'event' ? filter.eventId : undefined}
+      />
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------
+// A row of an event's latest moments, for its event page
+// ------------------------------------------------------------------------------------------------
+
+export function MomentsStrip({ eventId }: { eventId: string }) {
+  const { t } = useT();
+  const [list, setList] = useState<Moment[] | null>(null);
+
+  useEffect(() => {
+    api
+      .fetchMoments({ kind: 'event', eventId }, undefined, 12)
+      .then(setList)
+      .catch(() => setList(null));
+  }, [eventId]);
+
+  if (!list || !list.length) return null;
+  const href = `/moments?event=${encodeURIComponent(eventId)}`;
+  return (
+    <section className="mt-6">
+      <div className="flex items-center justify-between mb-2">
+        <h2 className="font-display text-xl font-bold inline-flex items-center gap-2">
+          <Images className="w-5 h-5 text-brass" /> {t('Moments')}
+        </h2>
+        <Link href={href} className="text-sm text-brass inline-flex items-center gap-0.5">
+          {t('See all')} <ChevronRight className="w-4 h-4" />
+        </Link>
+      </div>
+      <div className="flex gap-2 overflow-x-auto pb-1 -mx-4 px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" data-no-swipe>
+        {list.map((m) => (
+          <Link key={m.id} href={href} className="relative w-28 h-28 sm:w-36 sm:h-36 shrink-0 rounded-2xl overflow-hidden border border-line/70 bg-raised">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={api.momentPhotoUrl(m.photos[0])} alt={m.caption.slice(0, 80) || m.author} loading="lazy" className="w-full h-full object-cover" />
+            {m.photos.length > 1 && (
+              <span className="absolute right-1.5 top-1.5 rounded-md bg-black/55 text-white text-[10px] font-semibold px-1.5 py-px tabular">
+                {m.photos.length}
+              </span>
+            )}
+          </Link>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------
+// Home: the latest moments gliding sideways (pauses on hover/touch; still with reduced motion)
+// ------------------------------------------------------------------------------------------------
+
+export function MomentsMarquee() {
+  const { t } = useT();
+  const { posts, available } = useMoments({ kind: 'all' }, 12);
+  if (!available || !posts.length) return null;
+
+  // Repeat short lists so one copy is always wider than the screen, then render it twice for a seamless loop
+  const base: Moment[] = [];
+  while (base.length < 8) base.push(...posts);
+  const seconds = base.length * 5;
+
+  const tile = (m: Moment, key: string, hidden?: boolean) => (
+    <Link
+      key={key}
+      href="/moments"
+      aria-hidden={hidden || undefined}
+      tabIndex={hidden ? -1 : undefined}
+      className="relative w-40 h-52 sm:w-48 sm:h-60 shrink-0 mr-3 rounded-2xl overflow-hidden border border-line/70 bg-raised glass-edge"
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={api.momentPhotoUrl(m.photos[0])} alt={hidden ? '' : m.caption.slice(0, 80) || m.author} loading="lazy" className="w-full h-full object-cover" />
+      <span className="absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-black/80 via-black/35 to-transparent" />
+      {m.photos.length > 1 && (
+        <span className="absolute right-2 top-2 rounded-md bg-black/55 text-white text-[10px] font-semibold px-1.5 py-px tabular">
+          1/{m.photos.length}
+        </span>
+      )}
+      <span className="absolute inset-x-0 bottom-0 p-3 text-white">
+        <span className="block text-sm font-semibold truncate">{m.author}</span>
+        {m.caption && <span className="text-xs text-white/80 leading-snug line-clamp-2 mt-0.5">{m.caption}</span>}
+      </span>
+    </Link>
+  );
+
+  return (
+    <section aria-label={t('Moments')}>
+      <div className="flex items-center justify-between mb-3">
+        <h2 className="font-display text-2xl font-bold inline-flex items-center gap-2">
+          <Images className="w-5 h-5 text-brass" /> {t('Moments')}
+        </h2>
+        <Link href="/moments" className="text-sm text-brass inline-flex items-center gap-0.5 hover:underline">
+          {t('See all')} <ChevronRight className="w-4 h-4" />
+        </Link>
+      </div>
+      <div className="marquee -mx-4 sm:-mx-6 pl-4 sm:pl-6" data-no-swipe>
+        <div className="marquee-track" style={{ '--marquee-dur': `${seconds}s` } as React.CSSProperties}>
+          {base.map((m, i) => tile(m, `a${i}`, i >= posts.length))}
+          {base.map((m, i) => tile(m, `b${i}`, true))}
+        </div>
+      </div>
+    </section>
+  );
+}

@@ -208,3 +208,16 @@ export interface AttendanceEntry {
   instrument: string;
   created_at: string;
 }
+
+/** A post on the Moments wall: 1–10 photos (storage paths in the `moments` bucket) and a caption. */
+export interface Moment {
+  id: string;
+  author: string;
+  device_id: string;
+  caption: string;
+  event_ids: string[]; // events it is tagged with; empty = a team moment outside events
+  photos: string[];
+  aspect: number; // width / height of the first photo, clamped 0.8–1.91
+  happened_on: string; // YYYY-MM-DD the moment happened; may be earlier than created_at (shared later)
+  created_at: string;
+}

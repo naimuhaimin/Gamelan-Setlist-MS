@@ -10,6 +10,7 @@ import { Button, EmptyState } from './ui';
 import { ConvoThumb, SidangCard, formatDateRange } from './Cards';
 import { ConvoModal } from './ConvoModal';
 import { SidangModal } from './SidangModal';
+import { MomentsStrip } from './MomentsView';
 
 export function ConvoView({ eventId }: { eventId: string }) {
   const { events, sessions, isManager } = useStage();
@@ -114,6 +115,8 @@ export function ConvoView({ eventId }: { eventId: string }) {
           </EmptyState>
         )}
       </section>
+
+      <MomentsStrip eventId={eventId} />
 
       <ConvoModal open={editing} event={event} onClose={() => setEditing(false)} onDeleted={() => router.push('/')} />
       <SidangModal

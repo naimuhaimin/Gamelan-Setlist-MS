@@ -10,6 +10,7 @@ import { Button, EmptyState } from './ui';
 import { ConvoCard, LiveNowCard, SidangCard } from './Cards';
 import { ConvoModal } from './ConvoModal';
 import { splitEvents } from './EventsView';
+import { MomentsMarquee } from './MomentsView';
 import { Announcements, LastSidangRecap, ManagerShortcuts, NextSidangCard, OpenRequests, SeasonStats, useHomeSidang } from './HomeSections';
 
 export function HomeView() {
@@ -23,6 +24,8 @@ export function HomeView() {
   const onStage = !!liveSession && !!livePart && (!isFinished || (!!liveInterlude && !!nextPart));
   const nextCard = onStage ? null : next ?? upcoming[0] ?? null;
   const seasonEvent = next?.event_id ?? recent[0]?.event_id ?? null;
+  // Nothing on stage and nothing coming up: Moments moves to the top. Otherwise live and events come first.
+  const quiet = !onStage && !nextCard && (!eventsEnabled || !soon.length);
 
   return (
     <div className="max-w-6xl mx-auto w-full px-4 sm:px-6 pb-10">
@@ -44,6 +47,7 @@ export function HomeView() {
         <Announcements composing={announcing} setComposing={setAnnouncing} />
         {onStage && <LiveNowCard />}
         {nextCard && <NextSidangCard session={nextCard} />}
+        {quiet && <MomentsMarquee />}
       </div>
 
       {/* Events (Konvokesyen and any other performance) */}
@@ -91,6 +95,12 @@ export function HomeView() {
           </div>
         )}
       </section>
+
+      {!quiet && (
+        <div className="mt-10">
+          <MomentsMarquee />
+        </div>
+      )}
 
       {/* Looking back & ahead */}
       <section className="mt-10 space-y-4">

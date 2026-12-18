@@ -3,7 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { CalendarDays, ChevronDown, Home, KeyRound, ListMusic, MonitorPlay, Settings, ShieldCheck, UserRound } from 'lucide-react';
+import { CalendarDays, ChevronDown, Home, Images, KeyRound, ListMusic, MonitorPlay, ShieldCheck, UserRound } from 'lucide-react';
 import { useStage } from '@/lib/stageContext';
 import { useT } from '@/lib/i18n';
 import { inEventsSection, rememberEventsSpot, useEventsHref, useRestoreEventsScroll } from '@/lib/eventsMemory';
@@ -17,8 +17,9 @@ const NAV = [
   { href: '/', label: 'Home', icon: Home },
   { href: '/events', label: 'Events', icon: CalendarDays },
   { href: '/live', label: 'Live', icon: MonitorPlay },
+  { href: '/moments', label: 'Moments', icon: Images },
   { href: '/library', label: 'Library', icon: ListMusic },
-  { href: '/settings', label: 'Settings', icon: Settings },
+  // Settings lives behind the account button in the top bar
 ] as const;
 
 function useActive() {

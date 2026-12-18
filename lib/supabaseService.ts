@@ -5,6 +5,7 @@ import type {
   SongRequest,
   PlayLogRow,
   Announcement,
+  Moment,
   ConvoEvent,
   DatabaseSnapshot,
   QueueVote,
@@ -370,6 +371,57 @@ export async function insertAnnouncement(a: Omit<Announcement, 'created_at'>) {
 }
 export async function deleteAnnouncement(id: string) {
   check(await db().from('announcements').delete().eq('id', id), 'Remove announcement');
+}
+
+// ---- Moments wall (table and bucket may not exist until migration 18) ----
+export type MomentFilter = { kind: 'all' } | { kind: 'team' } | { kind: 'event'; eventId: string };
+/** Feed order: the day it happened, newest first, then post time. */
+export const momentOrder = (a: Pick<Moment, 'happened_on' | 'created_at'>, b: Pick<Moment, 'happened_on' | 'created_at'>) =>
+  b.happened_on.localeCompare(a.happened_on) || b.created_at.localeCompare(a.created_at);
+/** One page of posts in feed order. `before` = the last post already shown. null = no table yet. */
+export async function fetchMoments(
+  filter: MomentFilter,
+  before?: Pick<Moment, 'happened_on' | 'created_at'>,
+  limit = 8
+): Promise<Moment[] | null> {
+  let q = db()
+    .from('moments')
+    .select('*')
+    .order('happened_on', { ascending: false })
+    .order('created_at', { ascending: false })
+    .limit(limit);
+  if (filter.kind === 'team') q = q.eq('event_ids', '{}');
+  if (filter.kind === 'event') q = q.contains('event_ids', [filter.eventId]);
+  if (before) q = q.or(`happened_on.lt.${before.happened_on},and(happened_on.eq.${before.happened_on},created_at.lt."${before.created_at}")`);
+  const res = await q;
+  if (res.error) return null;
+  return (res.data as Moment[]).map((m) => ({ ...m, event_ids: m.event_ids ?? [], happened_on: m.happened_on ?? m.created_at.slice(0, 10) }));
+}
+/** How many moments each event is tagged in (for the Event filter). */
+export async function fetchMomentEventCounts(): Promise<Record<string, number>> {
+  const res = await db().from('moments').select('event_ids').neq('event_ids', '{}').limit(2000);
+  if (res.error) return {};
+  const counts: Record<string, number> = {};
+  for (const r of res.data as { event_ids: string[] }[]) for (const id of r.event_ids ?? []) counts[id] = (counts[id] ?? 0) + 1;
+  return counts;
+}
+export async function uploadMomentPhoto(file: Blob): Promise<string> {
+  const path = `${new Date().toISOString().slice(0, 7)}/${newId('m')}.jpg`;
+  const up = await db().storage.from('moments').upload(path, file, { contentType: file.type || 'image/jpeg', upsert: false });
+  if (up.error) throw new Error(`Upload photo: ${up.error.message}`);
+  return path;
+}
+export const momentPhotoUrl = (path: string) => db().storage.from('moments').getPublicUrl(path).data.publicUrl;
+export async function removeMomentPhotos(paths: string[]) {
+  if (paths.length) await db().storage.from('moments').remove(paths);
+}
+export async function insertMoment(m: Omit<Moment, 'created_at'>) {
+  check(await db().from('moments').insert(m), 'Post moment');
+}
+/** Deletes the post, then its photos (a failed photo cleanup never blocks the delete). */
+export async function deleteMoment(m: Pick<Moment, 'id' | 'photos'>) {
+  check(await db().from('moments').delete().eq('id', m.id), 'Delete moment');
+  await removeMomentPhotos(m.photos).catch(() => undefined);
 }
 
 export async function fetchPlayLog(sessionId: string): Promise<PlayLogRow[] | null> {

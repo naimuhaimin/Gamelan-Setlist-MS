@@ -764,4 +764,5 @@ export const MS: Record<string, string> = {
   "The Bahagian after this will not go live.": "Bahagian selepas ini tidak akan live.",
   "Every screen goes back to “Nothing is live yet”. You can go live again any time.": "Semua skrin kembali ke “Belum ada yang live”. Anda boleh live semula bila-bila masa.",
   "Done for today? End the live stage on every screen.": "Sudah selesai? Tamatkan pentas live di semua skrin.",
+  "Now playing: {title}. Open the live stage.": "Sedang dimainkan: {title}. Buka pentas live.",
 };

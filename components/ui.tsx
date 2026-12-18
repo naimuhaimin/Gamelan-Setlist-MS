@@ -545,7 +545,7 @@ export const Toaster = () => {
   return (
     <div
       aria-live="polite"
-      className="fixed z-[70] left-1/2 -translate-x-1/2 bottom-[calc(var(--above-nav)+0.25rem)] md:bottom-6 flex flex-col items-center gap-2 w-[min(92vw,420px)] pointer-events-none"
+      className="fixed z-[70] left-1/2 -translate-x-1/2 bottom-[calc(var(--above-nav)+var(--player-h,0px)+0.25rem)] md:bottom-[calc(1.5rem+var(--player-h,0px))] flex flex-col items-center gap-2 w-[min(92vw,420px)] pointer-events-none"
     >
       {toasts.map((t) => (
         <div

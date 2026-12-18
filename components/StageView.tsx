@@ -24,6 +24,7 @@ import type { ResolvedQueueItem } from '@/types';
 import { Badge, BodyPortal, BreakIcon, Button, Card, EmptyState, IconButton, LiveDot, Rhythms, SongNote, VoteButtons, cx } from './ui';
 import { EndLiveButton, LivePicker } from './LivePicker';
 import { IntermissionStage } from './Intermission';
+import { useShell } from './AppShell';
 import { LiveAddSong } from './LiveAddSong';
 import { LiveReorder } from './LiveReorder';
 import { formatIntro, introUnitWord } from '@/lib/format';
@@ -72,6 +73,8 @@ export function StageView({ inactive = false }: { inactive?: boolean } = {}) {
   const openPicker = () => setPickerOpen(true);
 
   useWakeLock(!inactive);
+  const { showingStage } = useShell();
+  useEffect(() => (inactive ? undefined : showingStage()), [inactive, showingStage]);
 
   // Keyboard & presenter-clicker shortcuts for whoever is controlling
   useEffect(() => {

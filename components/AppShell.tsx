@@ -10,6 +10,7 @@ import { formatIntro } from '@/lib/format';
 import { tr, useT } from '@/lib/i18n';
 import * as api from '@/lib/supabaseService';
 import { TopBar, BottomNav } from './TopBar';
+import { NowPlayingBar } from './NowPlayingBar';
 import { InstrumentPicker, LoginModal, ShareModal } from './AccountDialogs';
 import { AccessModal, InstrumentsModal } from './AdminDialogs';
 import { Button, Toaster } from './ui';
@@ -35,6 +36,8 @@ interface ShellContextType {
   openShare: (target?: { url: string; title: string }) => void;
   openInstruments: () => void;
   openAccess: () => void;
+  /** The full live view registers itself while on screen, so the Now playing bar hides. */
+  showingStage: () => () => void;
 }
 
 const ShellContext = createContext<ShellContextType | undefined>(undefined);
@@ -298,6 +301,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const theme = useTheme();
   const close = useCallback(() => setDialog(null), []);
+  const [stagesOnScreen, setStagesOnScreen] = useState(0);
+  const showingStage = useCallback(() => {
+    setStagesOnScreen((n) => n + 1);
+    return () => setStagesOnScreen((n) => n - 1);
+  }, []);
   const shell: ShellContextType = {
     lockScreen,
     chime,
@@ -312,6 +320,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     },
     openInstruments: () => setDialog('instruments'),
     openAccess: () => setDialog('access'),
+    showingStage,
   };
 
   if (!loaded) {
@@ -359,8 +368,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         <main className="flex-1">{children}</main>
 
-        <footer className="text-center text-[11px] text-faint pt-4 pb-28 md:pb-4">Anjung Live · {t('by Naim M.')}</footer>
+        <footer className="text-center text-[11px] text-faint pt-4 pb-[calc(7rem+var(--player-h,0px))] md:pb-[calc(1rem+var(--player-h,0px))]">Anjung Live · {t('by Naim M.')}</footer>
 
+        <NowPlayingBar stageOnScreen={stagesOnScreen > 0} />
         <BottomNav />
       </div>
 

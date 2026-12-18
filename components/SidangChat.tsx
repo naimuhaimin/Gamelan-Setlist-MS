@@ -41,7 +41,7 @@ export function ChatLauncher({ sessionId, sessionName, raised }: { sessionId: st
           'bg-brass text-brass-ink hover:bg-brass-strong transition-[bottom]',
           raised
             ? 'bottom-[calc(var(--above-nav)+6.5rem)] md:bottom-[7.5rem]'
-            : 'bottom-[calc(var(--above-nav)+0.25rem)] md:bottom-6'
+            : 'bottom-[calc(var(--above-nav)+var(--player-h,0px)+0.25rem)] md:bottom-6'
         )}
       >
         <MessageCircle className="w-6 h-6" />

@@ -1066,15 +1066,148 @@ export function MomentsStrip({ eventId }: { eventId: string }) {
 // Home: the latest moments gliding sideways (pauses on hover/touch; still with reduced motion)
 // ------------------------------------------------------------------------------------------------
 
+/**
+ * Drives the Home strip: it glides left on its own, can be dragged or flicked sideways (touch, mouse,
+ * trackpad), coasts after a flick, then eases back into the glide. Loops seamlessly over two copies.
+ * Vertical swipes still scroll the page (touch-action: pan-y). Returns a click guard so a drag never
+ * opens a tile.
+ */
+function useGlideStrip(ready: boolean) {
+  const viewport = useRef<HTMLDivElement>(null);
+  const track = useRef<HTMLDivElement>(null);
+  const dragged = useRef(false);
+
+  useEffect(() => {
+    const vp = viewport.current;
+    const tr = track.current;
+    if (!ready || !vp || !tr) return;
+    const SPEED = 0.035; // px per ms, the idle glide
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let x = 0; // how far the track has moved left
+    let vel = 0; // fling speed in px per ms
+    let glide = 1; // 0..1, eases the idle glide back in after a touch
+    let hover = false;
+    let down: { id: number; start: number; last: number; t: number } | null = null;
+    let dragging = false;
+    let prev = performance.now();
+    let raf = 0;
+
+    const half = () => tr.scrollWidth / 2;
+    const paint = () => {
+      const h = half();
+      if (h > 0) x = ((x % h) + h) % h;
+      tr.style.transform = `translate3d(${-x}px,0,0)`;
+    };
+    const frame = (now: number) => {
+      const dt = Math.min(64, now - prev);
+      prev = now;
+      if (!dragging) {
+        if (Math.abs(vel) > 0.02) {
+          x += vel * dt;
+          vel *= Math.pow(0.94, dt / 16);
+          glide = 0;
+        } else {
+          vel = 0;
+          if (!hover && !reduce) {
+            glide = Math.min(1, glide + dt / 900);
+            x += SPEED * glide * dt;
+          }
+        }
+        paint();
+      }
+      raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+
+    const onDown = (e: PointerEvent) => {
+      if (e.button !== 0) return;
+      down = { id: e.pointerId, start: e.clientX, last: e.clientX, t: performance.now() };
+      dragged.current = false;
+      vel = 0;
+      glide = 0;
+    };
+    const onMove = (e: PointerEvent) => {
+      if (!down || e.pointerId !== down.id) return;
+      if (!dragging) {
+        if (Math.abs(e.clientX - down.start) < 6) return;
+        dragging = true;
+        dragged.current = true;
+        try {
+          vp.setPointerCapture(e.pointerId);
+        } catch {
+          /* fine */
+        }
+      }
+      const now = performance.now();
+      const dx = e.clientX - down.last;
+      const dt = Math.max(1, now - down.t);
+      x -= dx;
+      vel = 0.75 * (-dx / dt) + 0.25 * vel;
+      down.last = e.clientX;
+      down.t = now;
+      paint();
+    };
+    const onUp = (e: PointerEvent) => {
+      if (!down || e.pointerId !== down.id) return;
+      if (dragging && performance.now() - down.t > 90) vel = 0; // held still before letting go
+      vel = Math.max(-3, Math.min(3, vel));
+      dragging = false;
+      down = null;
+    };
+    const onWheel = (e: WheelEvent) => {
+      if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+      e.preventDefault();
+      x += e.deltaX;
+      vel = 0;
+      glide = 0;
+      paint();
+    };
+    const onEnter = (e: PointerEvent) => {
+      if (e.pointerType === 'mouse') hover = true;
+    };
+    const onLeave = () => {
+      hover = false;
+    };
+
+    vp.addEventListener('pointerdown', onDown);
+    vp.addEventListener('pointermove', onMove);
+    vp.addEventListener('pointerup', onUp);
+    vp.addEventListener('pointercancel', onUp);
+    vp.addEventListener('wheel', onWheel, { passive: false });
+    vp.addEventListener('pointerenter', onEnter);
+    vp.addEventListener('pointerleave', onLeave);
+    return () => {
+      cancelAnimationFrame(raf);
+      vp.removeEventListener('pointerdown', onDown);
+      vp.removeEventListener('pointermove', onMove);
+      vp.removeEventListener('pointerup', onUp);
+      vp.removeEventListener('pointercancel', onUp);
+      vp.removeEventListener('wheel', onWheel);
+      vp.removeEventListener('pointerenter', onEnter);
+      vp.removeEventListener('pointerleave', onLeave);
+    };
+  }, [ready]);
+
+  /** Put on the strip's onClickCapture: a drag ends without opening the tile under the finger. */
+  const guardClick = (e: React.MouseEvent) => {
+    if (dragged.current) {
+      e.preventDefault();
+      e.stopPropagation();
+      dragged.current = false;
+    }
+  };
+  return { viewport, track, guardClick };
+}
+
 export function MomentsMarquee() {
   const { t } = useT();
   const { posts, available } = useMoments({ kind: 'all' }, 12);
+  const strip = useGlideStrip(!!available && posts.length > 0);
   if (!available || !posts.length) return null;
 
   // Repeat short lists so one copy is always wider than the screen, then render it twice for a seamless loop
   const base: Moment[] = [];
   while (base.length < 8) base.push(...posts);
-  const seconds = base.length * 5;
 
   const tile = (m: Moment, key: string, hidden?: boolean) => (
     <Link
@@ -1082,10 +1215,17 @@ export function MomentsMarquee() {
       href="/moments"
       aria-hidden={hidden || undefined}
       tabIndex={hidden ? -1 : undefined}
+      draggable={false}
       className="relative w-40 h-52 sm:w-48 sm:h-60 shrink-0 mr-3 rounded-2xl overflow-hidden border border-line/70 bg-raised glass-edge"
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={api.momentPhotoUrl(m.photos[0])} alt={hidden ? '' : m.caption.slice(0, 80) || m.author} loading="lazy" className="w-full h-full object-cover" />
+      <img
+        src={api.momentPhotoUrl(m.photos[0])}
+        alt={hidden ? '' : m.caption.slice(0, 80) || m.author}
+        loading="lazy"
+        draggable={false}
+        className="w-full h-full object-cover"
+      />
       <span className="absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-black/80 via-black/35 to-transparent" />
       {m.photos.length > 1 && (
         <span className="absolute right-2 top-2 rounded-md bg-black/55 text-white text-[10px] font-semibold px-1.5 py-px tabular">
@@ -1109,8 +1249,8 @@ export function MomentsMarquee() {
           {t('See all')} <ChevronRight className="w-4 h-4" />
         </Link>
       </div>
-      <div className="marquee -mx-4 sm:-mx-6 pl-4 sm:pl-6" data-no-swipe>
-        <div className="marquee-track" style={{ '--marquee-dur': `${seconds}s` } as React.CSSProperties}>
+      <div ref={strip.viewport} onClickCapture={strip.guardClick} className="marquee -mx-4 sm:-mx-6 pl-4 sm:pl-6" data-no-swipe>
+        <div ref={strip.track} className="marquee-track">
           {base.map((m, i) => tile(m, `a${i}`, i >= posts.length))}
           {base.map((m, i) => tile(m, `b${i}`, true))}
         </div>

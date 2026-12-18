@@ -247,16 +247,16 @@
 .marquee-track {
   display: flex;
   width: max-content;
-  animation: marquee var(--marquee-dur, 40s) linear infinite;
+  will-change: transform;
 }
-.marquee:hover .marquee-track,
-.marquee:active .marquee-track,
-.marquee:focus-within .marquee-track {
-  animation-play-state: paused;
+/* Driven from MomentsView (useGlideStrip): sideways drags move it, vertical swipes scroll the page */
+.marquee {
+  touch-action: pan-y;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
 }
-@keyframes marquee {
-  to { transform: translate3d(-50%, 0, 0); }
-}
+.marquee:active { cursor: grabbing; }
 
 /* Now playing bar: bouncing equaliser */
 .eq-bar {
@@ -275,7 +275,5 @@
   body::before,
   body::after,
   .eq-bar,
-  .marquee-track { animation: none; }
   .heart-pop { display: none; }
-  .marquee { overflow-x: auto; }
 }

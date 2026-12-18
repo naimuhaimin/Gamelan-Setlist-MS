@@ -1023,43 +1023,7 @@ export function MomentsView() {
 // ------------------------------------------------------------------------------------------------
 
 export function MomentsStrip({ eventId }: { eventId: string }) {
-  const { t } = useT();
-  const [list, setList] = useState<Moment[] | null>(null);
-
-  useEffect(() => {
-    api
-      .fetchMoments({ kind: 'event', eventId }, undefined, 12)
-      .then(setList)
-      .catch(() => setList(null));
-  }, [eventId]);
-
-  if (!list || !list.length) return null;
-  const href = `/moments?event=${encodeURIComponent(eventId)}`;
-  return (
-    <section className="mt-6">
-      <div className="flex items-center justify-between mb-2">
-        <h2 className="font-display text-xl font-bold inline-flex items-center gap-2">
-          <Images className="w-5 h-5 text-brass" /> {t('Moments')}
-        </h2>
-        <Link href={href} className="text-sm text-brass inline-flex items-center gap-0.5">
-          {t('See all')} <ChevronRight className="w-4 h-4" />
-        </Link>
-      </div>
-      <div className="flex gap-2 overflow-x-auto pb-1 -mx-4 px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" data-no-swipe>
-        {list.map((m) => (
-          <Link key={m.id} href={href} className="relative w-28 h-28 sm:w-36 sm:h-36 shrink-0 rounded-2xl overflow-hidden border border-line/70 bg-raised">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={api.momentPhotoUrl(m.photos[0])} alt={m.caption.slice(0, 80) || m.author} loading="lazy" className="w-full h-full object-cover" />
-            {m.photos.length > 1 && (
-              <span className="absolute right-1.5 top-1.5 rounded-md bg-black/55 text-white text-[10px] font-semibold px-1.5 py-px tabular">
-                {m.photos.length}
-              </span>
-            )}
-          </Link>
-        ))}
-      </div>
-    </section>
-  );
+  return <MomentsMarquee eventId={eventId} className="mt-8" />;
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -1199,9 +1163,11 @@ function useGlideStrip(ready: boolean) {
   return { viewport, track, guardClick };
 }
 
-export function MomentsMarquee() {
+/** The gliding strip: all moments on Home, or one event's moments on its event page. */
+export function MomentsMarquee({ eventId, className }: { eventId?: string; className?: string } = {}) {
   const { t } = useT();
-  const { posts, available } = useMoments({ kind: 'all' }, 12);
+  const { posts, available } = useMoments(eventId ? { kind: 'event', eventId } : { kind: 'all' }, 12);
+  const href = eventId ? `/moments?event=${encodeURIComponent(eventId)}` : '/moments';
   const strip = useGlideStrip(!!available && posts.length > 0);
   if (!available || !posts.length) return null;
 
@@ -1212,7 +1178,7 @@ export function MomentsMarquee() {
   const tile = (m: Moment, key: string, hidden?: boolean) => (
     <Link
       key={key}
-      href="/moments"
+      href={href}
       aria-hidden={hidden || undefined}
       tabIndex={hidden ? -1 : undefined}
       draggable={false}
@@ -1240,12 +1206,12 @@ export function MomentsMarquee() {
   );
 
   return (
-    <section aria-label={t('Moments')}>
+    <section aria-label={t('Moments')} className={className}>
       <div className="flex items-center justify-between mb-3">
         <h2 className="font-display text-2xl font-bold inline-flex items-center gap-2">
           <Images className="w-5 h-5 text-brass" /> {t('Moments')}
         </h2>
-        <Link href="/moments" className="text-sm text-brass inline-flex items-center gap-0.5 hover:underline">
+        <Link href={href} className="text-sm text-brass inline-flex items-center gap-0.5 hover:underline">
           {t('See all')} <ChevronRight className="w-4 h-4" />
         </Link>
       </div>

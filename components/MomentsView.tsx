@@ -105,7 +105,10 @@ function PhotoCarousel({ photos, aspect, alt }: { photos: string[]; aspect: numb
         ref={track}
         onScroll={many ? onScroll : undefined}
         data-no-swipe
-        className={cx('flex bg-black/40', many && 'overflow-x-auto snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden')}
+        className={cx(
+          'flex bg-black/40 sm:rounded-[4px] sm:ring-1 sm:ring-line/60',
+          many ? 'overflow-x-auto snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden' : 'overflow-hidden'
+        )}
         style={{ aspectRatio: String(aspect) }}
       >
         {photos.map((p, i) => (
@@ -180,7 +183,7 @@ function Caption({ author, text }: { author: string; text: string }) {
 
   if (!text) return null;
   return (
-    <div className="px-4 pt-2 text-[15px] leading-snug">
+    <div className="px-3 sm:px-0 pt-2 text-[15px] leading-snug">
       <p ref={ref} className={cx('whitespace-pre-line break-words', !open && 'line-clamp-3')}>
         <span className="font-semibold mr-1.5">{author}</span>
         {text}
@@ -219,9 +222,9 @@ function MomentCard({
   const [confirm, setConfirm] = useState(false);
 
   return (
-    <Card className="overflow-hidden pb-4">
-      <div className="flex items-center gap-3 px-4 py-3">
-        <span className="w-9 h-9 rounded-full shrink-0 grid place-items-center bg-brass-soft text-brass font-bold ring-1 ring-brass/30">
+    <article className="pb-2">
+      <div className="flex items-center gap-3 px-3 sm:px-0 py-2.5">
+        <span className="w-8 h-8 text-sm rounded-full shrink-0 grid place-items-center bg-brass-soft text-brass font-bold ring-1 ring-brass/30">
           {m.author.trim().charAt(0).toUpperCase() || '?'}
         </span>
         <div className="min-w-0 flex-1 leading-tight">
@@ -300,7 +303,7 @@ function MomentCard({
       >
         <p>{t('The photos and caption are removed for everyone.')}</p>
       </ConfirmDialog>
-    </Card>
+    </article>
   );
 }
 
@@ -662,7 +665,7 @@ export function MomentsView() {
   };
 
   return (
-    <div className="max-w-xl mx-auto w-full px-3 sm:px-6 pb-10">
+    <div className="max-w-[500px] mx-auto w-full px-3 sm:px-0 pb-10">
       <div className="flex items-end justify-between gap-3 pt-6">
         <div>
           <h1 className="font-display text-3xl sm:text-4xl font-bold">{t('Moments')}</h1>
@@ -710,26 +713,26 @@ export function MomentsView() {
         </div>
       )}
 
-      <div className="mt-4 space-y-5">
+      <div className="mt-3 -mx-3 sm:mx-0 space-y-4 sm:space-y-8">
         {available === null ? (
           [0, 1].map((i) => (
-            <Card key={i} className="overflow-hidden">
-              <div className="flex items-center gap-3 px-4 py-3">
-                <span className="w-9 h-9 rounded-full bg-raised animate-pulse" />
+            <div key={i}>
+              <div className="flex items-center gap-3 px-3 sm:px-0 py-2.5">
+                <span className="w-8 h-8 rounded-full bg-raised animate-pulse" />
                 <span className="h-3 w-32 rounded bg-raised animate-pulse" />
               </div>
-              <div className="aspect-square bg-raised/60 animate-pulse" />
+              <div className="aspect-[4/5] bg-raised/60 animate-pulse sm:rounded-[4px]" />
               <div className="h-12" />
-            </Card>
+            </div>
           ))
         ) : available === false ? (
-          <Card>
+          <Card className="mx-3 sm:mx-0">
             <EmptyState icon={<Images className="w-10 h-10" />} title={t('Moments isn’t set up yet')}>
               {t('An Admin needs to run section 18 of supabase-schema.sql in Supabase.')}
             </EmptyState>
           </Card>
         ) : !posts.length ? (
-          <Card>
+          <Card className="mx-3 sm:mx-0">
             <EmptyState
               icon={<Images className="w-10 h-10" />}
               title={filter.kind === 'all' ? t('No moments yet') : t('Nothing here yet')}

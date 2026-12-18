@@ -88,6 +88,7 @@ interface StageContextType {
   goLive: (partId: string) => Promise<void>;
   isFinished: boolean; // live Bahagian has ended: no song is playing
   finishPart: () => void;
+  endLive: () => void; // stop the whole Sidang from any Bahagian: nothing is live afterwards
 
   // Intermission between Bahagian (guest performers, e.g. Kumpulan Kombo Fakulti Muzik)
   interludeFor: (part: Part) => Interlude | null; // null after the last Bahagian or when set to 0 songs
@@ -673,6 +674,10 @@ export function StageProvider({ children }: { children: React.ReactNode }) {
       return;
     }
     setRoom({ is_finished: true, is_paused: false, ...resetInterlude });
+    recordFinish();
+  };
+  // Logs the live Bahagian as finished and keeps its votes for the Summary
+  const recordFinish = () => {
     logPlay(livePart, null, { finish: true });
     if (playLogEnabled && livePart) {
       api
@@ -682,6 +687,20 @@ export function StageProvider({ children }: { children: React.ReactNode }) {
         )
         .catch(() => undefined);
     }
+  };
+  // End live from any Bahagian: log the running one as finished, then clear the live pointer
+  const endLive = () => {
+    if (!canSwitchLive || !roomState.part_id) return;
+    if (livePart && !isFinished) recordFinish();
+    setRoom({
+      session_id: null,
+      part_id: null,
+      current_queue_item_id: null,
+      current_loop_iteration: 1,
+      is_paused: false,
+      ...unfinish,
+      ...resetInterlude,
+    });
   };
   // Next on the last song finishes the Bahagian; Prev while finished goes back to the last song
   const goNext = () => (activeIndex >= liveQueue.length - 1 ? finishPart() : goToIndex(activeIndex + 1));
@@ -1122,6 +1141,7 @@ export function StageProvider({ children }: { children: React.ReactNode }) {
     goLive,
     isFinished,
     finishPart,
+    endLive,
     interludeFor,
     liveInterlude,
     stageLive,

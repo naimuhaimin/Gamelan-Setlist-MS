@@ -3,11 +3,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useStage } from '@/lib/stageContext';
 import { plural, useT } from '@/lib/i18n';
-import { LiveDot, Modal, cx } from './ui';
+import { CircleStop } from 'lucide-react';
+import { Button, ConfirmDialog, LiveDot, Modal, cx } from './ui';
 
 /** Quick "what is live" switcher for Controller, Maestro and Admin. */
 export function LivePicker({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { sessions, parts, events, roomState, resolveQueue, goLive, isFinished } = useStage();
+  const { sessions, parts, events, roomState, resolveQueue, goLive, isFinished, liveSession } = useStage();
   const eventName = (id: string | null) => events.find((e) => e.id === id)?.name;
   const [sessionId, setSessionId] = useState<string | undefined>(undefined);
   const { t } = useT();
@@ -75,10 +76,49 @@ export function LivePicker({ open, onClose }: { open: boolean; onClose: () => vo
             })}
           </div>
           <p className="text-xs text-muted">{t('Going live starts the Bahagian from its first song.')}</p>
+          {liveSession && (
+            <div className="pt-3 border-t border-line flex items-center gap-3">
+              <p className="flex-1 text-xs text-muted">{t('Done for today? End the live stage on every screen.')}</p>
+              <EndLiveButton onEnded={onClose} />
+            </div>
+          )}
         </div>
       ) : (
         <p className="text-sm text-muted">{t('There are no Sidang yet. A Maestro creates them on the event page.')}</p>
       )}
     </Modal>
+  );
+}
+
+/** Ends the live stage from any Bahagian (asks first). For Controller, Maestro and Admin. */
+export function EndLiveButton({ size = 'sm', className, onEnded }: { size?: 'sm' | 'md' | 'lg'; className?: string; onEnded?: () => void }) {
+  const { liveSession, livePart, isFinished, canSwitchLive, endLive } = useStage();
+  const [confirm, setConfirm] = useState(false);
+  const { t } = useT();
+  if (!canSwitchLive || !liveSession) return null;
+  return (
+    <>
+      <Button size={size} variant="danger" className={className} onClick={() => setConfirm(true)}>
+        <CircleStop className={size === 'sm' ? 'w-3.5 h-3.5' : 'w-4 h-4'} /> {t('End live')}
+      </Button>
+      <ConfirmDialog
+        open={confirm}
+        title={t('End live for {sidang}?', { sidang: liveSession.name })}
+        confirmLabel={t('End live')}
+        onCancel={() => setConfirm(false)}
+        onConfirm={() => {
+          endLive();
+          setConfirm(false);
+          onEnded?.();
+        }}
+      >
+        <p>
+          {livePart && !isFinished
+            ? t('{part} stops here and the Bahagian after it will not go live.', { part: livePart.name })
+            : t('The Bahagian after this will not go live.')}{' '}
+          {t('Every screen goes back to “Nothing is live yet”. You can go live again any time.')}
+        </p>
+      </ConfirmDialog>
+    </>
   );
 }

@@ -22,7 +22,7 @@ import { useT } from '@/lib/i18n';
 import { useWakeLock } from '@/lib/useWakeLock';
 import type { ResolvedQueueItem } from '@/types';
 import { Badge, BodyPortal, BreakIcon, Button, Card, EmptyState, IconButton, LiveDot, Rhythms, SongNote, VoteButtons, cx } from './ui';
-import { LivePicker } from './LivePicker';
+import { EndLiveButton, LivePicker } from './LivePicker';
 import { IntermissionStage } from './Intermission';
 import { LiveAddSong } from './LiveAddSong';
 import { LiveReorder } from './LiveReorder';
@@ -139,6 +139,7 @@ export function StageView({ inactive = false }: { inactive?: boolean } = {}) {
                     <ChevronLeft className="w-4 h-4" /> {t('Back to last song')}
                   </Button>
                 )}
+                <EndLiveButton size="lg" />
               </div>
             )}
           </div>
@@ -205,7 +206,7 @@ export function StageView({ inactive = false }: { inactive?: boolean } = {}) {
             {isFinished ? t('All {n} items done', { n: liveQueue.length }) : t('{n} of {total}', { n: activeIndex + 1, total: liveQueue.length })}
           </span>
         )}
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
           {canControl && activeItem && !isFinished && (
             <Button size="sm" variant="secondary" onClick={() => setAddOpen(true)} aria-label={t('Add a song to this Bahagian')}>
               <ListPlus className="w-3.5 h-3.5" /> {t('Add song')}
@@ -222,6 +223,7 @@ export function StageView({ inactive = false }: { inactive?: boolean } = {}) {
               <Layers className="w-3.5 h-3.5" /> {t('Change')}
             </Button>
           )}
+          <EndLiveButton />
         </div>
       </div>
 

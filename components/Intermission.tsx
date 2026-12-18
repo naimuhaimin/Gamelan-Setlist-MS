@@ -7,7 +7,7 @@ import { plural, useT } from '@/lib/i18n';
 import type { Interlude, Part } from '@/types';
 import { formatIntro } from '@/lib/format';
 import { Badge, Button, Card, LiveDot, Rhythms, SongNote, cx } from './ui';
-import { LivePicker } from './LivePicker';
+import { EndLiveButton, LivePicker } from './LivePicker';
 
 /** Little dots showing how many guest songs are done. */
 function SongDots({ total, done, className }: { total: number; done: number; className?: string }) {
@@ -123,6 +123,7 @@ export function IntermissionStage() {
                     <ChevronLeft className="w-4 h-4" /> {t('Back to {part}', { part: livePart.name })}
                   </Button>
                 )}
+                <EndLiveButton size="lg" />
               </div>
             )}
           </div>

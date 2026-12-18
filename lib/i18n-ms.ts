@@ -758,4 +758,10 @@ export const MS: Record<string, string> = {
   "“{title}” plays next": "“{title}” dimainkan seterusnya",
   "“{title}” will be removed from {part}.": "“{title}” akan dibuang dari {part}.",
   "“{title}” will be removed from {part}. The song stays in the library.": "“{title}” akan dibuang dari {part}. Lagu kekal dalam koleksi.",
+  "End live": "Tamatkan live",
+  "End live for {sidang}?": "Tamatkan live untuk {sidang}?",
+  "{part} stops here and the Bahagian after it will not go live.": "{part} berhenti di sini dan Bahagian selepasnya tidak akan live.",
+  "The Bahagian after this will not go live.": "Bahagian selepas ini tidak akan live.",
+  "Every screen goes back to “Nothing is live yet”. You can go live again any time.": "Semua skrin kembali ke “Belum ada yang live”. Anda boleh live semula bila-bila masa.",
+  "Done for today? End the live stage on every screen.": "Sudah selesai? Tamatkan pentas live di semua skrin.",
 };

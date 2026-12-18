@@ -3,7 +3,8 @@ import type { PlayLogRow } from '@/types';
 /**
  * Turns the performance log (one row each time the stage moved) into a per-Sidang summary:
  * what was played in each Bahagian, when, for how long, and how it was rated.
- * Only the latest run of each Bahagian counts (a rehearsal earlier in the day is ignored).
+ * Every run of a Bahagian counts: if it is finished or ended and started again, its time carries on
+ * adding up (the time in between is not counted).
  */
 
 export interface SummaryItem {
@@ -55,36 +56,39 @@ export function buildSummary(
     liveVotes: (queueItemId: string) => { up: number; down: number } | null;
   }
 ): Summary {
-  const byPart = new Map<string, PlayLogRow[]>();
-  for (const r of [...rows].sort((a, b) => a.started_at.localeCompare(b.started_at))) {
-    byPart.set(r.part_id, [...(byPart.get(r.part_id) ?? []), r]);
-  }
+  // Every row in time order. Something on stage lasts until the stage next moved (in any Bahagian),
+  // so time while a Bahagian was finished, ended or another one was live is never counted.
+  const sorted = [...rows].sort((a, b) => a.started_at.localeCompare(b.started_at));
+  const byPart = new Map<string, { row: PlayLogRow; end: string | number | null }[]>();
+  sorted.forEach((r, i) => {
+    const next = sorted[i + 1];
+    byPart.set(r.part_id, [...(byPart.get(r.part_id) ?? []), { row: r, end: next ? next.started_at : null }]);
+  });
 
   const parts: SummaryPart[] = [];
   for (const [partId, all] of byPart) {
-    // Latest run: from the last "went live" row
-    let start = 0;
-    all.forEach((r, i) => {
-      if (r.started_part) start = i;
-    });
-    const run = all.slice(start);
-    const last = run[run.length - 1];
+    // Every run counts: a Bahagian that is restarted carries on adding time
+    const last = all[all.length - 1].row;
     const finished = last.kind === 'finish';
     const ongoing = !finished && opts.livePartId === partId;
 
     const merged = new Map<string, SummaryItem>();
-    run.forEach((r, i) => {
+    let total: number | null = null;
+    all.forEach(({ row: r, end }, i) => {
       if (r.kind === 'finish') return;
-      const next = run[i + 1];
-      let seconds: number | null = next ? secs(r.started_at, next.started_at) : ongoing ? secs(r.started_at, opts.now) : null;
+      const isLast = i === all.length - 1;
+      const stop = end ?? (ongoing && isLast ? opts.now : null);
+      let seconds: number | null = stop !== null ? secs(r.started_at, stop) : null;
       if (seconds !== null && (seconds < 0 || seconds > MAX_GAP)) seconds = null;
+      if (seconds !== null) total = (total ?? 0) + seconds;
       const key = r.queue_item_id ?? `${r.kind}:${r.title}`;
       const live = r.queue_item_id ? opts.liveVotes(r.queue_item_id) : null;
       const prev = merged.get(key);
+      const nowPlaying = isLast && ongoing;
       if (prev) {
         // Went back to it: add the time, keep its first start
         prev.seconds = prev.seconds === null && seconds === null ? null : (prev.seconds ?? 0) + (seconds ?? 0);
-        prev.ongoing = prev.ongoing || (!next && ongoing);
+        prev.ongoing = prev.ongoing || nowPlaying;
         if (!live) {
           prev.up = Math.max(prev.up, r.up ?? 0);
           prev.down = Math.max(prev.down, r.down ?? 0);
@@ -96,24 +100,21 @@ export function buildSummary(
           title: r.title,
           startedAt: r.started_at,
           seconds,
-          ongoing: !next && ongoing,
+          ongoing: nowPlaying,
           up: live ? live.up : r.up ?? 0,
           down: live ? live.down : r.down ?? 0,
         });
       }
     });
 
-    const first = run[0];
-    const endedAt = finished ? last.started_at : null;
-    let seconds: number | null = finished ? secs(first.started_at, last.started_at) : ongoing ? secs(first.started_at, opts.now) : null;
-    if (seconds !== null && (seconds < 0 || seconds > MAX_GAP)) seconds = null;
+    const first = all[0].row;
     parts.push({
       partId,
       partNumber: first.part_number,
       partName: first.part_name,
       startedAt: first.started_at,
-      endedAt,
-      seconds,
+      endedAt: finished ? last.started_at : null,
+      seconds: total,
       finished,
       ongoing,
       items: [...merged.values()],

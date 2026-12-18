@@ -728,6 +728,8 @@ export function StageProvider({ children }: { children: React.ReactNode }) {
     const part = parts.find((p) => p.id === partId);
     if (!part || !canSwitchLive) return;
     const first = resolveQueue(partId)[0];
+    // Leaving a Bahagian that is still running: stop its clock so its time doesn't run on
+    if (livePart && livePart.id !== part.id && !isFinished) recordFinish();
     await setRoom({
       session_id: part.session_id,
       part_id: part.id,

@@ -419,6 +419,10 @@ export async function insertMoment(m: Omit<Moment, 'created_at'>) {
   check(await db().from('moments').insert(m), 'Post moment');
 }
 /** Deletes the post, then its photos (a failed photo cleanup never blocks the delete). */
+/** The author's edits: caption, name, event tags and date (photos stay as posted). */
+export async function updateMoment(id: string, updates: Pick<Moment, 'author' | 'caption' | 'event_ids' | 'happened_on'>) {
+  check(await db().from('moments').update(updates).eq('id', id), 'Save post');
+}
 export async function deleteMoment(m: Pick<Moment, 'id' | 'photos'>) {
   check(await db().from('moments').delete().eq('id', m.id), 'Delete moment');
   await removeMomentPhotos(m.photos).catch(() => undefined);

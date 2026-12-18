@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { Check, ChevronLeft, ChevronRight, ImagePlus, Images, MapPin, MoreHorizontal, Plus, Trash2, X } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, ImagePlus, Images, MapPin, MoreHorizontal, Pencil, Plus, Trash2, X } from 'lucide-react';
 import type { ConvoEvent, Moment } from '@/types';
 import { useStage } from '@/lib/stageContext';
 import { plural, useT } from '@/lib/i18n';
@@ -198,7 +198,21 @@ function Caption({ author, text }: { author: string; text: string }) {
 // One post
 // ------------------------------------------------------------------------------------------------
 
-function MomentCard({ m, tagged, canDelete, onDelete }: { m: Moment; tagged: ConvoEvent[]; canDelete: boolean; onDelete: () => void }) {
+function MomentCard({
+  m,
+  tagged,
+  canEdit,
+  canDelete,
+  onEdit,
+  onDelete,
+}: {
+  m: Moment;
+  tagged: ConvoEvent[];
+  canEdit: boolean;
+  canDelete: boolean;
+  onEdit: () => void;
+  onDelete: () => void;
+}) {
   const { t } = useT();
   const when = useWhen();
   const [menu, setMenu] = useState(false);
@@ -231,7 +245,7 @@ function MomentCard({ m, tagged, canDelete, onDelete }: { m: Moment; tagged: Con
             </div>
           )}
         </div>
-        {canDelete && (
+        {(canEdit || canDelete) && (
           <div className="relative">
             <IconButton label={t('More options')} size="sm" onClick={() => setMenu((v) => !v)}>
               <MoreHorizontal className="w-5 h-5" />
@@ -240,6 +254,19 @@ function MomentCard({ m, tagged, canDelete, onDelete }: { m: Moment; tagged: Con
               <>
                 <div className="fixed inset-0 z-10" onClick={() => setMenu(false)} />
                 <div className="absolute right-0 top-9 z-20 min-w-[10rem] rounded-xl border border-line/60 glass-panel p-1 animate-fade-in">
+                  {canEdit && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenu(false);
+                        onEdit();
+                      }}
+                      className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-ink hover:bg-raised"
+                    >
+                      <Pencil className="w-4 h-4" /> {t('Edit post')}
+                    </button>
+                  )}
+                  {canDelete && (
                   <button
                     type="button"
                     onClick={() => {
@@ -250,6 +277,7 @@ function MomentCard({ m, tagged, canDelete, onDelete }: { m: Moment; tagged: Con
                   >
                     <Trash2 className="w-4 h-4" /> {t('Delete post')}
                   </button>
+                  )}
                 </div>
               </>
             )}
@@ -282,7 +310,20 @@ function MomentCard({ m, tagged, canDelete, onDelete }: { m: Moment; tagged: Con
 
 type Picked = { id: string; file: File; url: string };
 
-function MomentComposer({ open, onClose, onPosted, presetEvent }: { open: boolean; onClose: () => void; onPosted: (m: Moment) => void; presetEvent?: string }) {
+function MomentComposer({
+  open,
+  onClose,
+  onPosted,
+  presetEvent,
+  editing,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onPosted: (m: Moment) => void;
+  presetEvent?: string;
+  /** Edit this post instead of making a new one (caption, events, date and name; photos stay). */
+  editing?: Moment | null;
+}) {
   const { events, notify } = useStage();
   const { t } = useT();
   const [picked, setPicked] = useState<Picked[]>([]);
@@ -301,12 +342,20 @@ function MomentComposer({ open, onClose, onPosted, presetEvent }: { open: boolea
 
   useEffect(() => {
     if (!open) return;
+    if (editing) {
+      setName(editing.author);
+      setCaption(editing.caption);
+      setDay(editing.happened_on);
+      setEventIds(editing.event_ids);
+      setTagsTouched(true);
+      return;
+    }
     setName(readLocal(NAME_KEY));
     const today = todayKey();
     setDay(today);
     setTagsTouched(!!presetEvent);
     setEventIds(presetEvent ? [presetEvent] : events.filter((e) => happeningToday(e, today)).map((e) => e.id));
-  }, [open, presetEvent, events]);
+  }, [open, presetEvent, events, editing]);
 
   // Changing the date re-picks the events on that day, until the tags are changed by hand
   const changeDay = (v: string) => {
@@ -348,6 +397,28 @@ function MomentComposer({ open, onClose, onPosted, presetEvent }: { open: boolea
       if (p) URL.revokeObjectURL(p.url);
       return prev.filter((x) => x.id !== id);
     });
+
+  const save = async () => {
+    const author = name.trim();
+    if (!editing || !author) return;
+    setBusy(t('Saving…'));
+    const updates = {
+      author,
+      caption: caption.trim().slice(0, CAPTION_MAX),
+      event_ids: eventOptions.filter((e) => eventIds.includes(e.id)).map((e) => e.id),
+      happened_on: day,
+    };
+    try {
+      await api.updateMoment(editing.id, updates);
+      onPosted({ ...editing, ...updates });
+      notify(t('Saved'), 'success');
+      reset();
+      onClose();
+    } catch (err) {
+      setBusy(null);
+      notify((err as Error).message || t('Couldn’t save. Try again.'), 'error');
+    }
+  };
 
   const post = async () => {
     const author = name.trim();
@@ -396,15 +467,15 @@ function MomentComposer({ open, onClose, onPosted, presetEvent }: { open: boolea
     <Modal
       open={open}
       onClose={close}
-      title={t('New moment')}
+      title={editing ? t('Edit post') : t('New moment')}
       size="md"
       footer={
         <>
           <Button variant="ghost" onClick={close} disabled={!!busy}>
             {t('Cancel')}
           </Button>
-          <Button variant="primary" onClick={post} disabled={!!busy || !picked.length || !name.trim()}>
-            {busy ?? t('Post')}
+          <Button variant="primary" onClick={editing ? save : post} disabled={!!busy || (!editing && !picked.length) || !name.trim()}>
+            {busy ?? (editing ? t('Save') : t('Post'))}
           </Button>
         </>
       }
@@ -421,7 +492,22 @@ function MomentComposer({ open, onClose, onPosted, presetEvent }: { open: boolea
             e.target.value = '';
           }}
         />
-        {picked.length ? (
+        {editing ? (
+          <div>
+            <div className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1 scrollbar-thin" data-no-swipe>
+              {editing.photos.map((p, i) => (
+                <div key={p} className="relative w-20 h-20 shrink-0 rounded-xl overflow-hidden border border-line bg-raised">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={api.momentPhotoUrl(p)} alt="" className="w-full h-full object-cover" />
+                  {i === 0 && (
+                    <span className="absolute left-1 bottom-1 rounded-md bg-black/60 text-white text-[10px] font-semibold px-1.5 py-px">{t('Cover')}</span>
+                  )}
+                </div>
+              ))}
+            </div>
+            <p className="text-xs text-muted mt-1.5">{t('Photos stay as posted. To change them, delete the post and share it again.')}</p>
+          </div>
+        ) : picked.length ? (
           <div className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1 scrollbar-thin" data-no-swipe>
             {picked.map((p, i) => (
               <div key={p.id} className="relative w-24 h-24 shrink-0 rounded-xl overflow-hidden border border-line bg-raised">
@@ -534,8 +620,9 @@ export function MomentsView() {
   const pathname = usePathname() || '/moments';
   const param = params.get('event');
   const filter: api.MomentFilter = param === 'team' ? { kind: 'team' } : param ? { kind: 'event', eventId: param } : { kind: 'all' };
-  const { posts, available, hasMore, loadingMore, loadMore, addLocal, removeLocal, reload } = useMoments(filter);
+  const { posts, available, hasMore, loadingMore, loadMore, addLocal, updateLocal, removeLocal, reload } = useMoments(filter);
   const [composing, setComposing] = useState(false);
+  const [editingPost, setEditingPost] = useState<Moment | null>(null);
   const [eventCounts, setEventCounts] = useState<Record<string, number>>({});
   const [me, setMe] = useState('');
   const sentinel = useRef<HTMLDivElement>(null);
@@ -661,7 +748,9 @@ export function MomentsView() {
               key={m.id}
               m={m}
               tagged={m.event_ids.map((id) => byId.get(id)).filter((e): e is ConvoEvent => !!e)}
+              canEdit={!!me && m.device_id === me}
               canDelete={isManager || (!!me && m.device_id === me)}
+              onEdit={() => setEditingPost(m)}
               onDelete={() => remove(m)}
             />
           ))
@@ -691,6 +780,7 @@ export function MomentsView() {
         onPosted={addLocal}
         presetEvent={filter.kind === 'event' ? filter.eventId : undefined}
       />
+      <MomentComposer open={!!editingPost} editing={editingPost} onClose={() => setEditingPost(null)} onPosted={updateLocal} />
     </div>
   );
 }

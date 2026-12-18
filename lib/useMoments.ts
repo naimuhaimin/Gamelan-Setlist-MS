@@ -14,6 +14,12 @@ const place = (prev: Moment[], m: Moment, more: boolean) => {
   return more && next[next.length - 1].id === m.id ? prev : next;
 };
 
+/** An edited post: re-placed by its (maybe new) date, or dropped if it no longer fits the filter. */
+const update = (prev: Moment[], m: Moment, f: api.MomentFilter, more: boolean) => {
+  const rest = prev.filter((x) => x.id !== m.id);
+  return matches(m, f) ? place(rest, { ...m, event_ids: m.event_ids ?? [] }, more) : rest;
+};
+
 const matches = (m: Moment, f: api.MomentFilter) =>
   f.kind === 'all' || (f.kind === 'team' ? !m.event_ids?.length : !!m.event_ids?.includes(f.eventId));
 
@@ -74,6 +80,10 @@ export function useMoments(filter: api.MomentFilter, pageSize = PAGE) {
         if (!matches(m, filterRef.current)) return;
         setPosts((prev) => place(prev, m, hasMoreRef.current));
       })
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'moments' }, (p) => {
+        const m = p.new as Moment;
+        setPosts((prev) => update(prev, m, filterRef.current, hasMoreRef.current));
+      })
       .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'moments' }, (p) => {
         const id = (p.old as { id?: string }).id;
         if (id) setPosts((prev) => prev.filter((x) => x.id !== id));
@@ -86,7 +96,8 @@ export function useMoments(filter: api.MomentFilter, pageSize = PAGE) {
 
   /** Optimistic local add/remove (realtime confirms). */
   const addLocal = (m: Moment) => matches(m, filterRef.current) && setPosts((prev) => place(prev, m, hasMoreRef.current));
+  const updateLocal = (m: Moment) => setPosts((prev) => update(prev, m, filterRef.current, hasMoreRef.current));
   const removeLocal = (id: string) => setPosts((prev) => prev.filter((x) => x.id !== id));
 
-  return { posts, available, hasMore, loadingMore, loadMore, reload: loadFirst, addLocal, removeLocal };
+  return { posts, available, hasMore, loadingMore, loadMore, reload: loadFirst, addLocal, updateLocal, removeLocal };
 }

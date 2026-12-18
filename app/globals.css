@@ -228,6 +228,16 @@
   .glass-panel { background-color: rgb(var(--surface) / 0.98); }
 }
 
+/* Moments: the heart that pops on a double-tap like */
+.heart-pop svg { animation: heartPop 0.8s ease-out forwards; }
+@keyframes heartPop {
+  0% { transform: scale(0.3); opacity: 0; }
+  15% { transform: scale(1.15); opacity: 0.95; }
+  30% { transform: scale(0.95); opacity: 0.95; }
+  70% { transform: scale(1); opacity: 0.95; }
+  100% { transform: scale(1.1); opacity: 0; }
+}
+
 /* Home moments: tiles glide sideways in a seamless loop (the list is rendered twice) */
 .marquee {
   overflow: hidden;
@@ -266,5 +276,6 @@
   body::after,
   .eq-bar,
   .marquee-track { animation: none; }
+  .heart-pop { display: none; }
   .marquee { overflow-x: auto; }
 }

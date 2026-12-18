@@ -1,5 +1,5 @@
 import { supabase } from '@/lib/supabaseClient';
-import type {
+import type { MomentComment,
   AttendanceEntry,
   ChatMessage,
   SongRequest,
@@ -422,6 +422,35 @@ export async function insertMoment(m: Omit<Moment, 'created_at'>) {
 /** The author's edits: caption, name, event tags and date (photos stay as posted). */
 export async function updateMoment(id: string, updates: Pick<Moment, 'author' | 'caption' | 'event_ids' | 'happened_on'>) {
   check(await db().from('moments').update(updates).eq('id', id), 'Save post');
+}
+// ---- Moments likes and comments (tables may not exist until migration 18d) ----
+/** Likes and comment counts for these posts. null = the tables don't exist yet. */
+export async function fetchMomentSocial(
+  ids: string[]
+): Promise<{ likes: { moment_id: string; device_id: string }[]; comments: { moment_id: string }[] } | null> {
+  if (!ids.length) return { likes: [], comments: [] };
+  const [l, c] = await Promise.all([
+    db().from('moment_likes').select('moment_id, device_id').in('moment_id', ids).limit(5000),
+    db().from('moment_comments').select('moment_id').in('moment_id', ids).limit(5000),
+  ]);
+  if (l.error || c.error) return null;
+  return { likes: l.data as { moment_id: string; device_id: string }[], comments: c.data as { moment_id: string }[] };
+}
+export async function likeMoment(momentId: string, device: string) {
+  check(await db().from('moment_likes').upsert({ moment_id: momentId, device_id: device }, { onConflict: 'moment_id,device_id' }), 'Like');
+}
+export async function unlikeMoment(momentId: string, device: string) {
+  check(await db().from('moment_likes').delete().eq('moment_id', momentId).eq('device_id', device), 'Unlike');
+}
+export async function fetchMomentComments(momentId: string): Promise<MomentComment[]> {
+  const res = await db().from('moment_comments').select('*').eq('moment_id', momentId).order('created_at', { ascending: true }).limit(500);
+  return check(res, 'Load comments') as MomentComment[];
+}
+export async function addMomentComment(c: Omit<MomentComment, 'created_at'>) {
+  check(await db().from('moment_comments').insert(c), 'Post comment');
+}
+export async function deleteMomentComment(id: string) {
+  check(await db().from('moment_comments').delete().eq('id', id), 'Delete comment');
 }
 export async function deleteMoment(m: Pick<Moment, 'id' | 'photos'>) {
   check(await db().from('moments').delete().eq('id', m.id), 'Delete moment');

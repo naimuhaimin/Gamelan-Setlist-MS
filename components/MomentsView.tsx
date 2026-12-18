@@ -3,11 +3,13 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { Check, ChevronLeft, ChevronRight, ImagePlus, Images, MapPin, MoreHorizontal, Pencil, Plus, Trash2, X } from 'lucide-react';
-import type { ConvoEvent, Moment } from '@/types';
+import { Check, ChevronLeft, ChevronRight, Heart, ImagePlus, Images, MapPin, MessageCircle, MoreHorizontal, Pencil, Plus, Send, Trash2, X } from 'lucide-react';
+import type { ConvoEvent, Moment, MomentComment } from '@/types';
 import { useStage } from '@/lib/stageContext';
 import { plural, useT } from '@/lib/i18n';
 import { useMoments } from '@/lib/useMoments';
+import { useMomentSocial } from '@/lib/useMomentSocial';
+import { supabase } from '@/lib/supabaseClient';
 import { shrinkPhoto } from '@/lib/image';
 import * as api from '@/lib/supabaseService';
 import { Button, Card, Chip, ConfirmDialog, EmptyState, Field, FilterPill, IconButton, Input, Modal, cx } from './ui';
@@ -208,6 +210,7 @@ function MomentCard({
   canDelete,
   onEdit,
   onDelete,
+  social,
 }: {
   m: Moment;
   tagged: ConvoEvent[];
@@ -215,9 +218,17 @@ function MomentCard({
   canDelete: boolean;
   onEdit: () => void;
   onDelete: () => void;
+  /** Likes and comments; left out until their tables exist. */
+  social?: { likes: number; liked: boolean; comments: number; onLike: (like?: boolean) => void; onComments: () => void };
 }) {
   const { t } = useT();
   const when = useWhen();
+  const [burst, setBurst] = useState(0);
+  const likeFromPhoto = () => {
+    if (!social) return;
+    social.onLike(true);
+    setBurst(Date.now());
+  };
   const [menu, setMenu] = useState(false);
   const [confirm, setConfirm] = useState(false);
 
@@ -288,8 +299,49 @@ function MomentCard({
         )}
       </div>
 
-      <PhotoCarousel photos={m.photos} aspect={m.aspect} alt={m.caption ? m.caption.slice(0, 120) : t('Photo by {name}', { name: m.author })} />
+      <div className="relative" onDoubleClick={likeFromPhoto}>
+        <PhotoCarousel photos={m.photos} aspect={m.aspect} alt={m.caption ? m.caption.slice(0, 120) : t('Photo by {name}', { name: m.author })} />
+        {burst > 0 && (
+          <span key={burst} className="heart-pop pointer-events-none absolute inset-0 grid place-items-center" aria-hidden="true">
+            <Heart className="w-24 h-24 fill-white text-white drop-shadow-lg" />
+          </span>
+        )}
+      </div>
+
+      {social && (
+        <div className="px-3 sm:px-0">
+          <div className="flex items-center -ml-2 -mt-1">
+            <button
+              type="button"
+              onClick={() => social.onLike()}
+              aria-pressed={social.liked}
+              aria-label={social.liked ? t('Unlike') : t('Like')}
+              className="w-10 h-10 grid place-items-center rounded-full active:scale-90 transition-transform duration-200 ease-fluid [touch-action:manipulation]"
+            >
+              <Heart className={cx('w-6 h-6 transition-colors', social.liked ? 'fill-songket text-songket' : 'text-ink')} />
+            </button>
+            <button
+              type="button"
+              onClick={social.onComments}
+              aria-label={t('Comments')}
+              className="w-10 h-10 grid place-items-center rounded-full active:scale-90 transition-transform duration-200 ease-fluid [touch-action:manipulation]"
+            >
+              <MessageCircle className="w-6 h-6 -scale-x-100" />
+            </button>
+          </div>
+          {social.likes > 0 && <p className="text-sm font-semibold tabular">{plural(social.likes, '{n} like', '{n} likes')}</p>}
+        </div>
+      )}
       <Caption author={m.author} text={m.caption} />
+      {social && (
+        <button type="button" onClick={social.onComments} className="block px-3 sm:px-0 pt-1 text-sm text-muted hover:text-ink">
+          {social.comments === 0
+            ? t('Add a comment…')
+            : social.comments === 1
+              ? t('View 1 comment')
+              : t('View all {n} comments', { n: social.comments })}
+        </button>
+      )}
 
       <ConfirmDialog
         open={confirm}
@@ -612,6 +664,169 @@ function MomentComposer({
 }
 
 // ------------------------------------------------------------------------------------------------
+// Comments on a post (bottom sheet on phones)
+// ------------------------------------------------------------------------------------------------
+
+const COMMENT_MAX = 500;
+
+function MomentComments({ moment, onClose }: { moment: Moment | null; onClose: () => void }) {
+  const { isManager, notify } = useStage();
+  const { t } = useT();
+  const ago = useTimeAgo();
+  const [list, setList] = useState<MomentComment[] | null>(null);
+  const [text, setText] = useState('');
+  const [name, setName] = useState('');
+  const [needName, setNeedName] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [me, setMe] = useState('');
+  const endRef = useRef<HTMLDivElement>(null);
+  const id = moment?.id;
+
+  useEffect(() => {
+    if (!id) return;
+    setList(null);
+    setText('');
+    const saved = readLocal(NAME_KEY);
+    setName(saved);
+    setNeedName(!saved);
+    setMe(deviceId());
+    let alive = true;
+    api
+      .fetchMomentComments(id)
+      .then((c) => alive && setList(c))
+      .catch(() => alive && setList([]));
+    if (!supabase) return () => void (alive = false);
+    const client = supabase;
+    const channel = client
+      .channel(`moment_comments_${Math.random().toString(36).slice(2, 8)}`)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'moment_comments', filter: `moment_id=eq.${id}` }, (p) => {
+        const c = p.new as MomentComment;
+        setList((prev) => (prev && !prev.some((x) => x.id === c.id) ? [...prev, c] : prev));
+      })
+      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'moment_comments' }, (p) => {
+        const gone = (p.old as { id?: string }).id;
+        if (gone) setList((prev) => prev?.filter((x) => x.id !== gone) ?? prev);
+      })
+      .subscribe();
+    return () => {
+      alive = false;
+      client.removeChannel(channel);
+    };
+  }, [id]);
+
+  useEffect(() => {
+    if (list?.length) endRef.current?.scrollIntoView({ block: 'end' });
+  }, [list?.length]);
+
+  const send = async () => {
+    const body = text.trim().slice(0, COMMENT_MAX);
+    const author = name.trim().slice(0, 40);
+    if (!id || !body || !author || sending) return;
+    writeLocal(NAME_KEY, author);
+    setNeedName(false);
+    const c: MomentComment = { id: api.newId('mc'), moment_id: id, author, device_id: deviceId(), body, created_at: new Date().toISOString() };
+    setSending(true);
+    setList((prev) => [...(prev ?? []), c]);
+    setText('');
+    try {
+      const { created_at: _c, ...row } = c;
+      await api.addMomentComment(row);
+    } catch {
+      setList((prev) => prev?.filter((x) => x.id !== c.id) ?? prev);
+      setText(body);
+      notify(t('Couldn’t post your comment. Try again.'), 'error');
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const remove = async (c: MomentComment) => {
+    setList((prev) => prev?.filter((x) => x.id !== c.id) ?? prev);
+    try {
+      await api.deleteMomentComment(c.id);
+    } catch {
+      setList((prev) => (prev ? [...prev, c].sort((a, b) => a.created_at.localeCompare(b.created_at)) : prev));
+      notify(t('Couldn’t delete it. Try again.'), 'error');
+    }
+  };
+
+  return (
+    <Modal
+      open={!!moment}
+      onClose={onClose}
+      title={t('Comments')}
+      size="md"
+      footer={
+        <form
+          className="w-full space-y-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            send();
+          }}
+        >
+          {needName && (
+            <Input value={name} maxLength={40} onChange={(e) => setName(e.target.value)} placeholder={t('Your name')} aria-label={t('Your name')} />
+          )}
+          <div className="flex items-center gap-2">
+            <Input
+              value={text}
+              maxLength={COMMENT_MAX}
+              onChange={(e) => setText(e.target.value)}
+              placeholder={t('Add a comment…')}
+              aria-label={t('Add a comment…')}
+              className="flex-1"
+            />
+            <Button type="submit" variant="primary" disabled={!text.trim() || !name.trim() || sending} aria-label={t('Post')}>
+              <Send className="w-4 h-4" />
+            </Button>
+          </div>
+        </form>
+      }
+    >
+      {moment && moment.caption && (
+        <div className="flex gap-3 pb-3 mb-3 border-b border-line/60">
+          <span className="w-8 h-8 text-sm rounded-full shrink-0 grid place-items-center bg-brass-soft text-brass font-bold ring-1 ring-brass/30">
+            {moment.author.trim().charAt(0).toUpperCase() || '?'}
+          </span>
+          <p className="text-sm leading-snug whitespace-pre-line break-words min-w-0">
+            <span className="font-semibold mr-1.5">{moment.author}</span>
+            {moment.caption}
+          </p>
+        </div>
+      )}
+      {list === null ? (
+        <div className="mx-auto my-6 w-6 h-6 rounded-full border-2 border-line border-t-brass animate-spin" />
+      ) : list.length === 0 ? (
+        <p className="text-center text-sm text-muted py-8">{t('No comments yet. Start the conversation.')}</p>
+      ) : (
+        <ul className="space-y-4">
+          {list.map((c) => (
+            <li key={c.id} className="flex gap-3 group">
+              <span className="w-8 h-8 text-sm rounded-full shrink-0 grid place-items-center bg-raised text-ink font-bold ring-1 ring-line">
+                {c.author.trim().charAt(0).toUpperCase() || '?'}
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm leading-snug whitespace-pre-line break-words">
+                  <span className="font-semibold mr-1.5">{c.author}</span>
+                  {c.body}
+                </p>
+                <p className="text-xs text-muted mt-0.5">{ago(c.created_at)}</p>
+              </div>
+              {(isManager || (!!me && c.device_id === me)) && (
+                <IconButton label={t('Delete comment')} size="sm" onClick={() => remove(c)}>
+                  <Trash2 className="w-4 h-4" />
+                </IconButton>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      <div ref={endRef} />
+    </Modal>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------
 // The wall
 // ------------------------------------------------------------------------------------------------
 
@@ -626,6 +841,9 @@ export function MomentsView() {
   const { posts, available, hasMore, loadingMore, loadMore, addLocal, updateLocal, removeLocal, reload } = useMoments(filter);
   const [composing, setComposing] = useState(false);
   const [editingPost, setEditingPost] = useState<Moment | null>(null);
+  const [commentsFor, setCommentsFor] = useState<Moment | null>(null);
+  const postIds = useMemo(() => posts.map((p) => p.id), [posts]);
+  const social = useMomentSocial(postIds);
   const [eventCounts, setEventCounts] = useState<Record<string, number>>({});
   const [me, setMe] = useState('');
   const sentinel = useRef<HTMLDivElement>(null);
@@ -755,6 +973,11 @@ export function MomentsView() {
               canDelete={isManager || (!!me && m.device_id === me)}
               onEdit={() => setEditingPost(m)}
               onDelete={() => remove(m)}
+              social={
+                social.enabled
+                  ? { ...social.info(m.id), onLike: (like?: boolean) => social.toggleLike(m.id, like), onComments: () => setCommentsFor(m) }
+                  : undefined
+              }
             />
           ))
         )}
@@ -784,6 +1007,7 @@ export function MomentsView() {
         presetEvent={filter.kind === 'event' ? filter.eventId : undefined}
       />
       <MomentComposer open={!!editingPost} editing={editingPost} onClose={() => setEditingPost(null)} onPosted={updateLocal} />
+      <MomentComments moment={commentsFor} onClose={() => setCommentsFor(null)} />
     </div>
   );
 }

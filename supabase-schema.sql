@@ -552,3 +552,36 @@ DROP POLICY IF EXISTS "Moments upload" ON storage.objects;
 CREATE POLICY "Moments upload" ON storage.objects FOR INSERT WITH CHECK (bucket_id = 'moments');
 DROP POLICY IF EXISTS "Moments delete" ON storage.objects;
 CREATE POLICY "Moments delete" ON storage.objects FOR DELETE USING (bucket_id = 'moments');
+
+-- 18d. Likes and comments on Moments (safe to re-run). One like per device per post; comments have a
+-- name (shared with chat) and are deleted with their post. REPLICA IDENTITY FULL so realtime deletes
+-- carry moment_id (the app keeps counts per post).
+CREATE TABLE IF NOT EXISTS public.moment_likes (
+    moment_id TEXT NOT NULL REFERENCES public.moments(id) ON DELETE CASCADE,
+    device_id TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (moment_id, device_id)
+);
+CREATE TABLE IF NOT EXISTS public.moment_comments (
+    id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+    moment_id TEXT NOT NULL REFERENCES public.moments(id) ON DELETE CASCADE,
+    author TEXT NOT NULL CHECK (char_length(author) BETWEEN 1 AND 40),
+    device_id TEXT NOT NULL DEFAULT '',
+    body TEXT NOT NULL CHECK (char_length(body) BETWEEN 1 AND 500),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS moment_comments_post_idx ON public.moment_comments (moment_id, created_at);
+ALTER TABLE public.moment_likes REPLICA IDENTITY FULL;
+ALTER TABLE public.moment_comments REPLICA IDENTITY FULL;
+ALTER TABLE public.moment_likes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.moment_comments ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Public Read Moment Likes" ON public.moment_likes;
+CREATE POLICY "Public Read Moment Likes" ON public.moment_likes FOR SELECT USING (true);
+DROP POLICY IF EXISTS "Public Write Moment Likes" ON public.moment_likes;
+CREATE POLICY "Public Write Moment Likes" ON public.moment_likes FOR ALL USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS "Public Read Moment Comments" ON public.moment_comments;
+CREATE POLICY "Public Read Moment Comments" ON public.moment_comments FOR SELECT USING (true);
+DROP POLICY IF EXISTS "Public Write Moment Comments" ON public.moment_comments;
+CREATE POLICY "Public Write Moment Comments" ON public.moment_comments FOR ALL USING (true) WITH CHECK (true);
+DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.moment_likes; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.moment_comments; EXCEPTION WHEN duplicate_object THEN NULL; END $$;

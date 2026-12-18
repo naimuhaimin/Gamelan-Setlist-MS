@@ -221,3 +221,13 @@ export interface Moment {
   happened_on: string; // YYYY-MM-DD the moment happened; may be earlier than created_at (shared later)
   created_at: string;
 }
+
+/** A comment on a Moments post. */
+export interface MomentComment {
+  id: string;
+  moment_id: string;
+  author: string;
+  device_id: string;
+  body: string;
+  created_at: string;
+}

@@ -7,8 +7,9 @@ module.exports = {
         // Anjung Seni palette (from the logo). Values live in app/globals.css as CSS variables
         // so the app can switch between dark (default) and light themes.
         bg: 'rgb(var(--bg) / <alpha-value>)',
-        surface: 'rgb(var(--surface) / <alpha-value>)',
-        raised: 'rgb(var(--raised) / <alpha-value>)',
+        // Glass: surface and raised are see-through (--surface-a / --raised-a in globals.css)
+        surface: 'rgb(var(--surface) / calc(<alpha-value> * var(--surface-a, 1)))',
+        raised: 'rgb(var(--raised) / calc(<alpha-value> * var(--raised-a, 1)))',
         line: 'rgb(var(--line) / <alpha-value>)',
         'line-strong': 'rgb(var(--line-strong) / <alpha-value>)',
         ink: 'rgb(var(--ink) / <alpha-value>)',
@@ -51,8 +52,9 @@ module.exports = {
         script: ['var(--font-script)', 'cursive'],
       },
       borderRadius: {
-        xl: '0.875rem',
-        '2xl': '1.125rem',
+        xl: '1rem',
+        '2xl': '1.375rem',
+        '3xl': '1.75rem',
       },
       keyframes: {
         fadeIn: { from: { opacity: 0, transform: 'translateY(4px)' }, to: { opacity: 1, transform: 'none' } },
@@ -62,9 +64,13 @@ module.exports = {
           '50%': { boxShadow: '0 0 0 10px rgba(227,173,72,0)' },
         },
       },
+      transitionTimingFunction: {
+        // Soft overshoot for the "liquid" feel on presses and pills
+        fluid: 'cubic-bezier(0.22, 1.2, 0.36, 1)',
+      },
       animation: {
         'fade-in': 'fadeIn 160ms ease-out',
-        'sheet-up': 'sheetUp 200ms cubic-bezier(0.2, 0.8, 0.2, 1)',
+        'sheet-up': 'sheetUp 320ms cubic-bezier(0.22, 1.2, 0.36, 1)',
         'cue-pulse': 'cuePulse 1.6s ease-in-out infinite',
       },
     },

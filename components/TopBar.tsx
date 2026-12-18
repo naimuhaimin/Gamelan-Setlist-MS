@@ -53,7 +53,7 @@ export function TopBar() {
   useRestoreEventsScroll(usePathname() || '/');
 
   return (
-    <header className="sticky top-0 z-40 bg-bg/90 backdrop-blur-md border-b border-line">
+    <header className="sticky top-0 z-40 glass-bar border-b border-line/60">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center gap-3">
         {/* Brand */}
         <Link href="/" onClick={rememberEventsSpot} className="flex items-center gap-2.5 min-w-0" aria-label={t('Anjung Live home')}>
@@ -69,15 +69,15 @@ export function TopBar() {
         </Link>
 
         {/* Desktop navigation */}
-        <nav className="hidden md:flex items-center gap-1 mx-auto p-1 rounded-xl bg-surface border border-line" aria-label="Main">
+        <nav className="hidden md:flex items-center gap-1 mx-auto p-1 rounded-2xl bg-surface border border-line/70 glass-edge" aria-label="Main">
           {NAV.map(({ href, label, icon: Icon }) => (
             <Link
               key={href}
               {...navTarget(href)}
               aria-current={isActive(href) ? 'page' : undefined}
               className={cx(
-                'h-9 px-3.5 rounded-lg text-sm font-medium inline-flex items-center gap-2 transition-colors',
-                isActive(href) ? 'bg-raised text-ink shadow-sm' : 'text-muted hover:text-ink'
+                'h-9 px-3.5 rounded-xl text-sm font-medium inline-flex items-center gap-2 transition-all duration-300 ease-fluid',
+                isActive(href) ? 'bg-raised text-ink glass-edge' : 'text-muted hover:text-ink'
               )}
             >
               <Icon className="w-4 h-4" />
@@ -136,7 +136,7 @@ export function BottomNav() {
   const navTarget = useNavTarget();
   const isLive = stageLive;
   return (
-    <nav className="md:hidden fixed inset-x-0 bottom-0 z-40 border-t border-line bg-bg/95 backdrop-blur-md safe-bottom" aria-label="Main">
+    <nav className="md:hidden fixed inset-x-0 bottom-0 z-40 border-t border-line/60 glass-bar safe-bottom" aria-label="Main">
       <div className="grid grid-cols-5 pt-1.5">
         {NAV.map(({ href, label, icon: Icon }) => {
           const active = isActive(href);
@@ -147,10 +147,15 @@ export function BottomNav() {
               aria-current={active ? 'page' : undefined}
               className={cx('flex flex-col items-center gap-0.5 py-1 text-[11px] font-medium', active ? 'text-brass' : 'text-muted')}
             >
-              <span className="relative">
+              <span
+                className={cx(
+                  'relative px-4 py-0.5 rounded-full transition-all duration-300 ease-fluid',
+                  active ? 'bg-brass-soft scale-105' : 'scale-100'
+                )}
+              >
                 <Icon className="w-6 h-6" strokeWidth={active ? 2.4 : 2} />
                 {href === '/live' && isLive && (
-                  <span className="absolute -top-0.5 -right-1.5">
+                  <span className="absolute -top-0.5 right-2">
                     <LiveDotSmall />
                   </span>
                 )}

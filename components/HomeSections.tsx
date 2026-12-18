@@ -355,7 +355,7 @@ function AnnouncementComposer({
             maxLength={500}
             rows={4}
             placeholder={t('e.g. Practice on Thursday, 8pm at Dewan Seni. Wear black baju Melayu for Sidang 33.')}
-            className="w-full px-3.5 py-2.5 rounded-xl bg-bg border border-line text-ink placeholder:text-faint focus:outline-none focus:border-brass/70 focus:ring-2 focus:ring-brass/20"
+            className="w-full px-3.5 py-2.5 rounded-xl bg-bg/50 border border-line text-ink placeholder:text-faint focus:outline-none focus:border-brass/70 focus:ring-2 focus:ring-brass/20"
           />
         </Field>
         <Field label={t('Show until')} htmlFor="announce-until" hint={t('Hides by itself after this day. Leave empty to keep it until you remove it.')}>

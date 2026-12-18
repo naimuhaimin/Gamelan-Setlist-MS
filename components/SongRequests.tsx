@@ -331,7 +331,7 @@ function RequestModal({
             rows={2}
             placeholder={t('Why this song? (optional) e.g. “The graduates loved it last year”')}
             aria-label={t('Note')}
-            className="w-full rounded-xl bg-bg border border-line px-3.5 py-2.5 text-base placeholder:text-faint focus:outline-none focus:border-brass/70"
+            className="w-full rounded-xl bg-bg/50 border border-line px-3.5 py-2.5 text-base placeholder:text-faint focus:outline-none focus:border-brass/70"
           />
         </div>
       ) : (

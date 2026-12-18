@@ -48,6 +48,7 @@ Konvo (`events`) → Sidang (`sessions.event_id`) → Bahagian (`parts`) → ord
 - `components/SetlistEditor.tsx`, `OverrideModal.tsx`, `SidangModal.tsx`: Maestro tools.
 - `components/LibraryView.tsx`: library and song form. `AccountDialogs.tsx`: sign in, instrument picker, share. `AdminDialogs.tsx`: instruments, Admin passkey.
 - Design tokens are in `tailwind.config.js`, taken from the Anjung Seni logo: warm black `bg`/`surface`/`raised`, ivory `ink`, gold `brass` (primary actions, cues, loop), deep `bronze`, plus two textile accents: `songket` crimson (LIVE, adjusted songs, 👎, errors) and `jade` (rhythms, intro/beats, finished, 👍). Keep each accent to its meaning. Fonts: Inter (`font-sans`), Playfair Display (`font-display`, titles), Alex Brush (`font-script`, wordmark only). Colours are CSS variables in `app/globals.css` (`:root` = dark, the default; `:root[data-theme='light']` = light); `lib/useTheme.ts` switches them per device (Settings → Appearance) and `themeBootScript` in the layout prevents a flash. Test at 375px width; nothing may scroll sideways. Avoid hardcoded colours.
+- Liquid-glass look: `bg-surface`/`bg-raised` are see-through (`--surface-a`/`--raised-a` in `globals.css`) over a slowly drifting orb backdrop (`body::before`, off with reduced motion). Use `glass-edge` on cards, `glass-bar` on fixed bars, `glass-panel` on sheets/toasts (these blur; keep blur off scrolling cards for phone performance), `glass-sheen` on primary buttons, and `ease-fluid` for press/pill transitions.
 
 ## Notes
 

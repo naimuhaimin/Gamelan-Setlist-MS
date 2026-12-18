@@ -26,8 +26,8 @@ type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
 type ButtonSize = 'sm' | 'md' | 'lg' | 'xl';
 
 const variantClass: Record<ButtonVariant, string> = {
-  primary: 'bg-brass text-brass-ink hover:bg-brass-strong font-semibold',
-  secondary: 'bg-raised text-ink border border-line hover:border-line-strong hover:bg-line/50',
+  primary: 'bg-brass text-brass-ink hover:bg-brass-strong font-semibold glass-sheen',
+  secondary: 'bg-raised text-ink border border-line hover:border-line-strong hover:bg-line/50 glass-edge',
   ghost: 'text-muted hover:text-ink hover:bg-raised',
   danger: 'bg-red-500/10 text-danger border border-red-500/30 hover:bg-red-500/20',
 };
@@ -46,7 +46,8 @@ export const Button = React.forwardRef<
     ref={ref}
     type={type}
     className={cx(
-      'inline-flex items-center justify-center whitespace-nowrap font-medium transition-colors [touch-action:manipulation]',
+      'inline-flex items-center justify-center whitespace-nowrap font-medium [touch-action:manipulation]',
+      'transition-[color,background-color,border-color,box-shadow,transform] duration-300 ease-fluid active:scale-[0.96]',
       'disabled:opacity-40 disabled:pointer-events-none',
       variantClass[variant],
       sizeClass[size],
@@ -69,7 +70,8 @@ export const IconButton = ({
     aria-label={label}
     title={label}
     className={cx(
-      'inline-flex items-center justify-center shrink-0 transition-colors [touch-action:manipulation]',
+      'inline-flex items-center justify-center shrink-0 [touch-action:manipulation]',
+      'transition-[color,background-color,border-color,box-shadow,transform] duration-300 ease-fluid active:scale-90',
       'disabled:opacity-30 disabled:pointer-events-none',
       size === 'sm' ? 'w-8 h-8 rounded-lg' : 'w-10 h-10 rounded-xl',
       variantClass[variant],
@@ -132,7 +134,7 @@ export const LiveDot = ({ className }: { className?: string }) => (
 );
 
 export const Card = ({ className, children }: { className?: string; children: React.ReactNode }) => (
-  <div className={cx('rounded-2xl border border-line bg-surface', className)}>{children}</div>
+  <div className={cx('rounded-3xl border border-line/70 bg-surface glass-edge', className)}>{children}</div>
 );
 
 export const EmptyState = ({
@@ -247,7 +249,7 @@ export const VoteCounts = ({ up, down, className }: { up: number; down: number; 
 
 /** Bars / Beats segmented switch for the intro length. */
 export const UnitSwitch = ({ value, onChange }: { value: 'bars' | 'beats'; onChange: (v: 'bars' | 'beats') => void }) => (
-  <div role="radiogroup" aria-label={tr('Intro counted in')} className="inline-flex p-1 rounded-xl bg-bg border border-line">
+  <div role="radiogroup" aria-label={tr('Intro counted in')} className="inline-flex p-1 rounded-xl bg-bg/50 border border-line">
     {(['bars', 'beats'] as const).map((u) => (
       <button
         key={u}
@@ -331,7 +333,7 @@ export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttribute
     <input
       ref={ref}
       className={cx(
-        'w-full h-11 px-3.5 rounded-xl bg-bg border border-line text-ink placeholder:text-faint',
+        'w-full h-11 px-3.5 rounded-xl bg-bg/50 border border-line text-ink placeholder:text-faint',
         'focus:outline-none focus:border-brass/70 focus:ring-2 focus:ring-brass/20 transition-colors',
         className
       )}
@@ -370,7 +372,7 @@ export const Stepper = ({
         max={max}
         value={Number.isFinite(value) ? value : ''}
         onChange={(e) => onChange(clamp(parseInt(e.target.value, 10) || min))}
-        className="w-16 h-10 rounded-xl bg-bg border border-line text-center text-lg font-semibold tabular focus:outline-none focus:border-brass/70"
+        className="w-16 h-10 rounded-xl bg-bg/50 border border-line text-center text-lg font-semibold tabular focus:outline-none focus:border-brass/70"
       />
       <IconButton label={tr('Increase')} variant="secondary" onClick={() => onChange(clamp(value + 1))} disabled={value >= max}>
         <Plus className="w-4 h-4" />
@@ -460,7 +462,7 @@ export const Modal = ({
   return (
     <BodyPortal>
     <div data-no-swipe className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4">
-      <div className="absolute inset-0 bg-black/70 backdrop-blur-sm animate-fade-in" onClick={onClose} />
+      <div className="absolute inset-0 bg-black/45 backdrop-blur-md animate-fade-in" onClick={onClose} />
       <div
         ref={panelRef}
         role="dialog"
@@ -468,8 +470,8 @@ export const Modal = ({
         aria-labelledby={titleId}
         tabIndex={-1}
         className={cx(
-          'relative w-full bg-surface border border-line shadow-2xl flex flex-col max-h-[92dvh] outline-none',
-          'rounded-t-3xl sm:rounded-2xl animate-sheet-up',
+          'relative w-full glass-panel border border-line/60 flex flex-col max-h-[92dvh] outline-none',
+          'rounded-t-[2rem] sm:rounded-3xl animate-sheet-up',
           size === 'sm' && 'sm:max-w-md',
           size === 'md' && 'sm:max-w-lg',
           size === 'lg' && 'sm:max-w-2xl'
@@ -549,10 +551,10 @@ export const Toaster = () => {
         <div
           key={t.id}
           className={cx(
-            'pointer-events-auto w-full flex items-start gap-2.5 rounded-xl border px-3.5 py-3 text-sm shadow-xl animate-fade-in',
-            t.kind === 'error' && 'bg-surface border-songket/50 text-songket-light',
-            t.kind === 'success' && 'bg-raised border-line text-ink',
-            t.kind === 'info' && 'bg-raised border-line text-ink'
+            'pointer-events-auto w-full flex items-start gap-2.5 rounded-2xl border px-3.5 py-3 text-sm glass-panel animate-sheet-up',
+            t.kind === 'error' && 'border-songket/50 text-songket-light',
+            t.kind === 'success' && 'border-line/60 text-ink',
+            t.kind === 'info' && 'border-line/60 text-ink'
           )}
         >
           {t.kind === 'error' ? (

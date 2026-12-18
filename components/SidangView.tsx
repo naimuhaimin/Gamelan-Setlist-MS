@@ -172,7 +172,7 @@ export function SidangView({ sessionId }: { sessionId: string }) {
 
         {/* View switch */}
         <div className="mt-4 flex justify-center">
-        <div className="inline-flex p-1 rounded-xl bg-surface border border-line" role="tablist" aria-label={t('View')}>
+        <div className="inline-flex p-1 rounded-2xl bg-surface border border-line/70 glass-edge" role="tablist" aria-label={t('View')}>
           {views.map((v) => (
             <button
               key={v.id}
@@ -182,8 +182,8 @@ export function SidangView({ sessionId }: { sessionId: string }) {
               title={v.label}
               onClick={() => setView(v.id)}
               className={cx(
-                'h-9 px-3 sm:px-4 rounded-lg text-sm font-medium inline-flex items-center gap-1.5 sm:gap-2 transition-colors',
-                shown === v.id ? 'bg-raised text-ink shadow-sm' : 'text-muted hover:text-ink'
+                'h-9 px-3 sm:px-4 rounded-xl text-sm font-medium inline-flex items-center gap-1.5 sm:gap-2 transition-all duration-300 ease-fluid',
+                shown === v.id ? 'bg-raised text-ink glass-edge' : 'text-muted hover:text-ink'
               )}
             >
               {v.icon}

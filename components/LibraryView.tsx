@@ -391,7 +391,7 @@ function SongFormModal({ song, onClose }: { song: Song | 'new' | null; onClose: 
               onChange={(e) => setNotes(e.target.value)}
               maxLength={200}
               rows={2}
-              className="w-full rounded-xl bg-bg border border-line px-3.5 py-2.5 text-base placeholder:text-faint focus:outline-none focus:border-brass/70"
+              className="w-full rounded-xl bg-bg/50 border border-line px-3.5 py-2.5 text-base placeholder:text-faint focus:outline-none focus:border-brass/70"
             />
           </Field>
         )}

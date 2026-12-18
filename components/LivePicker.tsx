@@ -33,7 +33,7 @@ export function LivePicker({ open, onClose }: { open: boolean; onClose: () => vo
               id="live-sidang"
               value={sessionId}
               onChange={(e) => setSessionId(e.target.value)}
-              className="w-full h-12 rounded-xl bg-bg border border-line px-3 text-base font-semibold focus:outline-none focus:border-brass/70"
+              className="w-full h-12 rounded-xl bg-bg/50 border border-line px-3 text-base font-semibold focus:outline-none focus:border-brass/70"
             >
               {sessions.map((s) => (
                 <option key={s.id} value={s.id}>

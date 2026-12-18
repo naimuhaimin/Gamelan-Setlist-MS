@@ -97,7 +97,7 @@ export function PasteSetlistModal({ open, onClose, sessionId }: { open: boolean;
         rows={8}
         spellCheck={false}
         aria-label={t('Setlist message')}
-        className="w-full rounded-xl bg-bg border border-line px-3.5 py-3 text-[15px] leading-relaxed font-mono placeholder:text-faint focus:outline-none focus:border-brass/70"
+        className="w-full rounded-xl bg-bg/50 border border-line px-3.5 py-3 text-[15px] leading-relaxed font-mono placeholder:text-faint focus:outline-none focus:border-brass/70"
       />
 
       {parsed && (
@@ -151,7 +151,7 @@ export function PasteSetlistModal({ open, onClose, sessionId }: { open: boolean;
                             value={picks[keyOf(l)] ?? ''}
                             onChange={(e) => setPicks((cur) => ({ ...cur, [keyOf(l)]: e.target.value }))}
                             aria-label={t('Choose the song for “{text}”', { text: l.text })}
-                            className="ml-auto min-w-0 flex-1 h-9 rounded-lg bg-bg border border-line px-2 text-sm"
+                            className="ml-auto min-w-0 flex-1 h-9 rounded-lg bg-bg/50 border border-line px-2 text-sm"
                           >
                             <option value="">{t('Skip this line')}</option>
                             {l.candidates.length > 0 && (
@@ -251,7 +251,7 @@ export function CopySetlistModal({ open, onClose, sessionId }: { open: boolean; 
         rows={14}
         onFocus={(e) => e.currentTarget.select()}
         aria-label={t('Setlist as text')}
-        className="w-full rounded-xl bg-bg border border-line px-3.5 py-3 text-[15px] leading-relaxed font-mono focus:outline-none focus:border-brass/70"
+        className="w-full rounded-xl bg-bg/50 border border-line px-3.5 py-3 text-[15px] leading-relaxed font-mono focus:outline-none focus:border-brass/70"
       />
     </Modal>
   );

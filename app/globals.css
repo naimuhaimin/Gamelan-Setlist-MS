@@ -32,6 +32,21 @@
   /* Chart marks (validated for colour-blind separation against the chart surface) */
   --chart-song: 189 138 44;
   --chart-break: 226 54 72;
+  /* Liquid glass */
+  --surface-a: 0.56;
+  --raised-a: 0.6;
+  --glass-bar: 13 11 9;
+  --glass-bar-a: 0.55;
+  --glass-panel-a: 0.72;
+  --glass-blur: 22px;
+  --glass-hi: 255 248 235;
+  --glass-hi-a: 0.09;
+  --glass-drop: 0 0 0;
+  --glass-drop-a: 0.45;
+  --orb-1: rgba(227, 173, 72, 0.3);
+  --orb-2: rgba(208, 70, 59, 0.22);
+  --orb-3: rgba(47, 168, 132, 0.2);
+  --orb-4: rgba(122, 82, 34, 0.45);
 }
 
 /* Light: ivory paper like the logo's background; accents deepened for contrast on white. */
@@ -62,6 +77,19 @@
   --stop-soft: rgba(196, 22, 48, 0.1);
   --chart-song: 168 116 24;
   --chart-break: 196 22 48;
+  --surface-a: 0.62;
+  --raised-a: 0.66;
+  --glass-bar: 247 242 233;
+  --glass-bar-a: 0.6;
+  --glass-panel-a: 0.78;
+  --glass-hi: 255 255 255;
+  --glass-hi-a: 0.75;
+  --glass-drop: 92 64 24;
+  --glass-drop-a: 0.14;
+  --orb-1: rgba(214, 160, 60, 0.3);
+  --orb-2: rgba(226, 110, 96, 0.16);
+  --orb-3: rgba(60, 170, 135, 0.15);
+  --orb-4: rgba(236, 206, 150, 0.5);
 }
 
 @layer base {
@@ -72,6 +100,22 @@
     @apply bg-bg text-ink antialiased;
     min-height: 100dvh;
     overflow-x: hidden;
+  }
+  /* Liquid backdrop: soft orbs of the logo colours drifting slowly behind the glass. Fixed and
+     transform-only so it stays cheap on phones; no filters on scrolling content. */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: -25vmax;
+    z-index: -1;
+    pointer-events: none;
+    background:
+      radial-gradient(38vmax 30vmax at 18% 22%, var(--orb-1), transparent 70%),
+      radial-gradient(34vmax 30vmax at 82% 18%, var(--orb-2), transparent 70%),
+      radial-gradient(40vmax 34vmax at 70% 78%, var(--orb-3), transparent 70%),
+      radial-gradient(46vmax 40vmax at 26% 84%, var(--orb-4), transparent 70%);
+    animation: liquidDrift 38s ease-in-out infinite alternate;
+    will-change: transform;
   }
   /* Stage screens: no accidental text selection while tapping, but forms stay selectable */
   main {
@@ -94,6 +138,37 @@
   }
   input[type='number'] {
     -moz-appearance: textfield;
+  }
+}
+
+@layer components {
+  /* Glass edge for cards: a light rim on top and a soft drop shadow. No blur, so long lists scroll smoothly. */
+  .glass-edge {
+    box-shadow:
+      inset 0 1px 0 0 rgb(var(--glass-hi) / var(--glass-hi-a)),
+      0 12px 32px -18px rgb(var(--glass-drop) / var(--glass-drop-a));
+  }
+  /* Frosted bars (navbar, bottom tabs, controller bar) */
+  .glass-bar {
+    background-color: rgb(var(--glass-bar) / var(--glass-bar-a));
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(180%);
+    backdrop-filter: blur(var(--glass-blur)) saturate(180%);
+  }
+  /* Frosted floating panels (sheets, dialogs, toasts) */
+  .glass-panel {
+    background-color: rgb(var(--surface) / var(--glass-panel-a));
+    -webkit-backdrop-filter: blur(28px) saturate(180%);
+    backdrop-filter: blur(28px) saturate(180%);
+    box-shadow:
+      inset 0 1px 0 0 rgb(var(--glass-hi) / calc(var(--glass-hi-a) * 1.4)),
+      0 24px 60px -20px rgb(var(--glass-drop) / calc(var(--glass-drop-a) * 1.6));
+  }
+  /* Glossy primary buttons: a lit top edge and a warm glow */
+  .glass-sheen {
+    box-shadow:
+      inset 0 1px 0 0 rgb(255 255 255 / 0.35),
+      inset 0 -2px 6px -2px rgb(0 0 0 / 0.18),
+      0 8px 22px -10px rgb(var(--brass) / 0.75);
   }
 }
 
@@ -120,4 +195,20 @@
 /* Diagonal stripes so break time never depends on colour alone */
 .chart-stripes {
   background-image: repeating-linear-gradient(135deg, rgb(255 255 255 / 0.28) 0 2px, transparent 2px 6px);
+}
+
+@keyframes liquidDrift {
+  0% { transform: translate3d(0, 0, 0) rotate(0deg) scale(1); }
+  50% { transform: translate3d(4vmax, -3vmax, 0) rotate(8deg) scale(1.06); }
+  100% { transform: translate3d(-3vmax, 4vmax, 0) rotate(-6deg) scale(1.02); }
+}
+
+/* Browsers without backdrop-filter get solid panels so text stays readable */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass-bar { background-color: rgb(var(--glass-bar) / 0.96); }
+  .glass-panel { background-color: rgb(var(--surface) / 0.98); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body::before { animation: none; }
 }

@@ -425,7 +425,7 @@ function SidangComments({ sessionId }: { sessionId: string }) {
           rows={3}
           placeholder={t('e.g. Tempo was good in Bahagian 2. Watch the ending of 46 Medley next time.')}
           aria-label={t('Your comment')}
-          className="w-full rounded-xl bg-bg border border-line px-3.5 py-2.5 text-base placeholder:text-faint focus:outline-none focus:border-brass/70"
+          className="w-full rounded-xl bg-bg/50 border border-line px-3.5 py-2.5 text-base placeholder:text-faint focus:outline-none focus:border-brass/70"
         />
         <div className="flex items-center gap-3">
           <span className="flex-1 text-xs text-faint">

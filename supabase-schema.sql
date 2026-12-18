@@ -291,8 +291,8 @@ DROP POLICY IF EXISTS "Public Write Chat" ON public.chat_messages;
 CREATE POLICY "Public Write Chat" ON public.chat_messages FOR ALL USING (true) WITH CHECK (true);
 DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.chat_messages; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 
--- 9. INSTRUMENT CATCHPHRASES (migration; safe to re-run)
--- A fun line shown under each instrument in the instrument picker. NULL = the app's built-in one.
+-- 9. INSTRUMENT CATCHPHRASES (retired: the app no longer shows or edits them; the column is kept so
+-- old data isn't lost, and running this again is harmless)
 ALTER TABLE public.instruments ADD COLUMN IF NOT EXISTS slogan TEXT CHECK (slogan IS NULL OR char_length(slogan) <= 60);
 
 -- 10. SONG NOTES, PERFORMANCE LOG (SUMMARY), SIDANG COMMENTS, NOTIFICATIONS (migration; safe to re-run)

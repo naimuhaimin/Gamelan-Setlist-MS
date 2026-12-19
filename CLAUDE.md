@@ -38,7 +38,7 @@ Konvo (`events`) → Sidang (`sessions.event_id`) → Bahagian (`parts`) → ord
 
 ## UI
 
-- Routes: `/` (HomeView), `/live` (StageView), `/konvo/[id]` (ConvoView), `/sidang/[id]?view=live|list|edit` (SidangView), `/moments?event=<id>|team` (MomentsView), `/library`, `/settings` (SettingsView, reached from the account button; it is not a nav tab).
+- Routes: `/` (HomeView), `/live` (StageView), `/konvo/[id]` (ConvoView), `/sidang/[id]?view=live|list|edit` (SidangView), `/moments?event=<id>` (MomentsView), `/library`, `/settings` (SettingsView, reached from the account button; it is not a nav tab).
 - `components/AppShell.tsx` (in `app/layout.tsx`): navbar + phone bottom tabs (`TopBar.tsx`), dialogs, toaster, and the lock-screen/chime hooks so they keep running across pages. Use `useShell()` to open dialogs or reach those features.
 - `components/Cards.tsx`: Konvo/Sidang/Live-now cards and helpers (`formatDate`, `sidangUrl`).
 - `components/ui.tsx`: primitives (Button, IconButton, Modal as a bottom sheet on phones, Field, Input, Stepper, Chip, Toggle, Badge, ConfirmDialog, Toaster). Reuse them.

@@ -6,17 +6,17 @@ import { useStage } from '@/lib/stageContext';
 import { useT } from '@/lib/i18n';
 import type { ConvoEvent, Session } from '@/types';
 import { Button, EmptyState } from './ui';
-import { ConvoCard, SidangCard, eventStatus } from './Cards';
+import { ConvoCard, SidangCard, byLatestEnded, eventStatus } from './Cards';
 import { ConvoModal } from './ConvoModal';
 
-/** Events still to come or happening now (soonest first), then past ones (latest first). Undated events count as upcoming. */
+/** Events still to come or happening now (soonest first), then past ones (latest ended first). Undated events count as upcoming. */
 export function splitEvents(events: ConvoEvent[], sessions: Session[]) {
   const upcoming: ConvoEvent[] = [];
   const past: ConvoEvent[] = [];
   for (const e of events) (eventStatus(e, sessions) === 'past' ? past : upcoming).push(e);
   const key = (e: ConvoEvent) => e.start_date ?? '9999-12-31';
   upcoming.sort((a, b) => key(a).localeCompare(key(b)) || a.sort_order - b.sort_order);
-  past.sort((a, b) => key(b).localeCompare(key(a)) || a.sort_order - b.sort_order);
+  past.sort(byLatestEnded);
   return { upcoming, past };
 }
 

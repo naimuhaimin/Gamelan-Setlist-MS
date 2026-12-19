@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { Check, ChevronLeft, ChevronRight, Heart, ImagePlus, Images, MapPin, MessageCircle, MoreHorizontal, Pencil, Plus, Send, Trash2, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Heart, ImagePlus, Images, MapPin, MessageCircle, MoreHorizontal, Pencil, Plus, Search, Send, Trash2, X } from 'lucide-react';
 import type { ConvoEvent, Moment, MomentComment } from '@/types';
 import { useStage } from '@/lib/stageContext';
 import { plural, useT } from '@/lib/i18n';
@@ -12,8 +12,8 @@ import { useMomentSocial } from '@/lib/useMomentSocial';
 import { supabase } from '@/lib/supabaseClient';
 import { looksLikePhoto, shrinkPhoto } from '@/lib/image';
 import * as api from '@/lib/supabaseService';
-import { Button, Card, Chip, ConfirmDialog, EmptyState, Field, FilterPill, IconButton, Input, Modal, cx } from './ui';
-import { formatDate, todayKey } from './Cards';
+import { Button, Card, ConfirmDialog, EmptyState, Field, FilterPill, IconButton, Input, Modal, cx } from './ui';
+import { byLatestEnded, formatDate, formatDateRange, todayKey } from './Cards';
 
 const DEVICE_KEY = 'gamelan_device_id';
 const NAME_KEY = 'anjung_chat_name'; // the same name people use in chat
@@ -365,6 +365,128 @@ function MomentCard({
 
 type Picked = { id: string; file: File; url: string };
 
+const SUGGEST = 4;
+const MATCHES = 6;
+const dayNum = (d: string) => Math.round(Date.parse(d + 'T00:00Z') / 86400000);
+/** Days between `day` and the event (0 while it runs); undated events sort last. */
+const distance = (e: ConvoEvent, day: string) => {
+  if (!e.start_date) return Infinity;
+  const d = dayNum(day);
+  const s = dayNum(e.start_date);
+  const end = dayNum(e.end_date && e.end_date > e.start_date ? e.end_date : e.start_date);
+  return d < s ? s - d : d > end ? d - end : 0;
+};
+
+/**
+ * Event tags for a post. The picked events show as chips; the rest are found by typing, so the
+ * list stays short however many events there are. With nothing typed it suggests the events
+ * closest to the post's date.
+ */
+function EventTagPicker({
+  events,
+  selected,
+  day,
+  onToggle,
+  disabled,
+}: {
+  events: ConvoEvent[];
+  selected: string[];
+  day: string;
+  onToggle: (id: string) => void;
+  disabled?: boolean;
+}) {
+  const { t } = useT();
+  const [q, setQ] = useState('');
+  const byId = useMemo(() => new Map(events.map((e) => [e.id, e])), [events]);
+  const picked = selected.map((id) => byId.get(id)).filter((e): e is ConvoEvent => !!e);
+  const query = q.trim().toLowerCase();
+
+  const { list, more } = useMemo(() => {
+    const rest = events.filter((e) => !selected.includes(e.id));
+    if (!query) {
+      const near = [...rest].sort((a, b) => distance(a, day) - distance(b, day) || byLatestEnded(a, b));
+      return { list: near.slice(0, SUGGEST), more: 0 };
+    }
+    const hits = rest.filter((e) => `${e.name} ${e.venue ?? ''}`.toLowerCase().includes(query));
+    return { list: hits.slice(0, MATCHES), more: Math.max(0, hits.length - MATCHES) };
+  }, [events, selected, query, day]);
+
+  const add = (id: string) => {
+    onToggle(id);
+    setQ('');
+  };
+
+  return (
+    <div className="space-y-2">
+      {picked.length > 0 && (
+        <div className="flex flex-wrap gap-1.5" aria-label={t('Tagged events')}>
+          {picked.map((e) => (
+            <span key={e.id} className="inline-flex items-center max-w-full h-8 pl-3 pr-1 rounded-full bg-brass-soft border border-brass/50 text-brass text-sm font-medium">
+              <span className="truncate">{e.name}</span>
+              <button
+                type="button"
+                onClick={() => onToggle(e.id)}
+                disabled={disabled}
+                aria-label={t('Remove {name}', { name: e.name })}
+                className="ml-0.5 w-6 h-6 shrink-0 grid place-items-center rounded-full hover:bg-brass/15 [touch-action:manipulation]"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+
+      <div className="relative">
+        <Search className="w-4 h-4 text-faint absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+        <Input
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              if (query && list[0]) add(list[0].id);
+            }
+          }}
+          placeholder={t('Search {n} events', { n: events.length })}
+          aria-label={t('Search events')}
+          className="pl-9"
+          disabled={disabled}
+        />
+      </div>
+
+      {list.length > 0 ? (
+        <div className="rounded-xl border border-line overflow-hidden">
+          {!query && <p className="px-3 pt-2 pb-1 text-[11px] uppercase tracking-wide text-faint">{t('Around this date')}</p>}
+          <ul role="listbox" aria-label={t('Events')}>
+            {list.map((e) => (
+              <li key={e.id}>
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={false}
+                  onClick={() => add(e.id)}
+                  disabled={disabled}
+                  className="w-full flex items-center gap-2 px-3 py-2 text-left hover:bg-raised/70 transition-colors [touch-action:manipulation]"
+                >
+                  <Plus className="w-4 h-4 shrink-0 text-brass" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm">{e.name}</span>
+                    {e.start_date && <span className="block truncate text-xs text-muted">{formatDateRange(e.start_date, e.end_date)}</span>}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          {more > 0 && <p className="px-3 py-1.5 text-xs text-muted border-t border-line">{plural(more, '{n} more. Keep typing to narrow it down.', '{n} more. Keep typing to narrow it down.')}</p>}
+        </div>
+      ) : query ? (
+        <p className="text-xs text-muted px-1">{t('No events match “{q}”.', { q: q.trim() })}</p>
+      ) : null}
+    </div>
+  );
+}
+
 function MomentComposer({
   open,
   onClose,
@@ -390,10 +512,7 @@ function MomentComposer({
   const [busy, setBusy] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const eventOptions = useMemo(
-    () => [...events].sort((a, b) => (b.start_date || '').localeCompare(a.start_date || '') || a.name.localeCompare(b.name)),
-    [events]
-  );
+  const eventOptions = useMemo(() => [...events].sort(byLatestEnded), [events]);
 
   useEffect(() => {
     if (!open) return;
@@ -642,22 +761,12 @@ function MomentComposer({
             )}
           </div>
           {eventOptions.length ? (
-            <div className="flex flex-wrap gap-2 max-h-40 overflow-y-auto p-0.5" role="group" aria-label={t('Events')}>
-              {eventOptions.map((e) => {
-                const on = eventIds.includes(e.id);
-                return (
-                  <Chip key={e.id} selected={on} onClick={() => toggleEvent(e.id)} className="max-w-full inline-flex items-center gap-1">
-                    {on && <Check className="w-3.5 h-3.5 shrink-0" />}
-                    <span className="truncate">{e.name}</span>
-                  </Chip>
-                );
-              })}
-            </div>
+            <EventTagPicker events={eventOptions} selected={eventIds} day={day} onToggle={toggleEvent} disabled={!!busy} />
           ) : null}
           <p className="text-xs text-muted mt-1.5">
             {eventIds.length
               ? plural(eventIds.length, 'Tagged in {n} event', 'Tagged in {n} events')
-              : t('No event picked: this is a team moment. Tap every event the photos are from.')}
+              : t('No event picked: this is a team moment. Add every event the photos are from.')}
           </p>
         </div>
 
@@ -843,7 +952,8 @@ export function MomentsView() {
   const router = useRouter();
   const pathname = usePathname() || '/moments';
   const param = params.get('event');
-  const filter: api.MomentFilter = param === 'team' ? { kind: 'team' } : param ? { kind: 'event', eventId: param } : { kind: 'all' };
+  // Old "?event=team" links just show everything now
+  const filter: api.MomentFilter = param && param !== 'team' ? { kind: 'event', eventId: param } : { kind: 'all' };
   const { posts, available, hasMore, loadingMore, loadMore, addLocal, updateLocal, removeLocal, reload } = useMoments(filter);
   const [composing, setComposing] = useState(false);
   const [editingPost, setEditingPost] = useState<Moment | null>(null);
@@ -871,8 +981,8 @@ export function MomentsView() {
   const byId = useMemo(() => new Map(events.map((e) => [e.id, e])), [events]);
   const chipEvents = useMemo(
     () =>
-      // Every event, newest first; the count shows how many moments each has
-      [...events].sort((a, b) => (b.start_date || '').localeCompare(a.start_date || '') || a.name.localeCompare(b.name)),
+      // Every event, latest ended first; the count shows how many moments each has
+      [...events].sort(byLatestEnded),
     [events]
   );
 
@@ -904,27 +1014,6 @@ export function MomentsView() {
 
       {available !== false && (
         <div className="mt-4 flex items-center gap-2">
-          <div role="group" aria-label={t('Show')} className="inline-flex shrink-0 h-9 p-0.5 rounded-full border border-line bg-raised/60 text-sm font-medium">
-            {(
-              [
-                ['all', t('All')],
-                ['team', t('Team')],
-              ] as const
-            ).map(([k, lbl]) => (
-              <button
-                key={k}
-                type="button"
-                aria-pressed={filter.kind === k}
-                onClick={() => setFilter(k === 'all' ? null : 'team')}
-                className={cx(
-                  'px-3.5 rounded-full transition-colors ease-fluid [touch-action:manipulation]',
-                  filter.kind === k ? 'bg-raised text-ink ring-1 ring-line-strong shadow-sm' : 'text-muted hover:text-ink'
-                )}
-              >
-                {lbl}
-              </button>
-            ))}
-          </div>
           {chipEvents.length > 0 && (
             <FilterPill
               label={t('Event')}

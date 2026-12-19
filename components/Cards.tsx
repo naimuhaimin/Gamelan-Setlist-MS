@@ -39,6 +39,12 @@ export const todayKey = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
+/** Latest-ended first: by the last day (end date, else start date), newest at the top. */
+export const byLatestEnded = (a: ConvoEvent, b: ConvoEvent) => {
+  const end = (e: ConvoEvent) => e.end_date || e.start_date || '';
+  return end(b).localeCompare(end(a)) || (b.start_date || '').localeCompare(a.start_date || '') || a.sort_order - b.sort_order;
+};
+
 /**
  * Where an event stands today. It runs from its start date to its end date, or to its last Sidang
  * if that is later (so an event without an end date isn't "past" while Sidang are still to come).
